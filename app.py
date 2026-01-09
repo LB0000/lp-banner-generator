@@ -1,0 +1,528 @@
+"""
+LP Banner Generator - Streamlit Application
+"""
+
+import streamlit as st
+import logging
+from pathlib import Path
+from typing import List, Optional
+import traceback
+
+from src.utils import (
+    load_env, generate_run_id, validate_url, get_run_dir
+)
+from src.schema import BannerSpec, RunMetadata
+from src.scraper import scrape_lp
+from src.text_ai import TextAI
+from src.banner_specs import generate_banner_specs, generate_vertical_specs, save_banner_spec
+from src.fal_client import FalClient, create_vertical_expansion_prompt
+from src.renderer import render_banner
+from src.evaluator import BannerEvaluator
+from src.storage import get_storage_manager
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+# Load environment variables
+load_env()
+
+# Page config
+st.set_page_config(
+    page_title="LP Banner Generator",
+    page_icon="🎨",
+    layout="wide"
+)
+
+# Initialize session state
+if 'run_id' not in st.session_state:
+    st.session_state.run_id = None
+if 'banners' not in st.session_state:
+    st.session_state.banners = []
+if 'lp_data' not in st.session_state:
+    st.session_state.lp_data = None
+if 'concepts' not in st.session_state:
+    st.session_state.concepts = []
+if 'selected_banners' not in st.session_state:
+    st.session_state.selected_banners = []
+if 'vertical_banners' not in st.session_state:
+    st.session_state.vertical_banners = []
+
+
+def main():
+    """Main application"""
+
+    st.title("🎨 LP Banner Generator")
+    st.markdown("LP URLから広告バナーを自動生成します")
+
+    # Sidebar for settings
+    with st.sidebar:
+        st.header("設定")
+
+        operator = st.text_input(
+            "実行者",
+            value=st.session_state.get('operator', ''),
+            placeholder="名前を入力"
+        )
+        st.session_state.operator = operator
+
+        case_name = st.text_input(
+            "案件名（任意）",
+            value=st.session_state.get('case_name', ''),
+            placeholder="案件名"
+        )
+        st.session_state.case_name = case_name
+
+        st.divider()
+
+        st.subheader("高度な設定")
+
+        num_candidates = st.number_input(
+            "コンセプト候補数",
+            min_value=2,
+            max_value=10,
+            value=6
+        )
+
+        num_final_concepts = st.number_input(
+            "最終コンセプト数",
+            min_value=1,
+            max_value=5,
+            value=2
+        )
+
+        st.session_state.num_candidates = num_candidates
+        st.session_state.num_final_concepts = num_final_concepts
+
+    # Main content tabs
+    tab1, tab2 = st.tabs(["新規生成", "縦長展開"])
+
+    with tab1:
+        generate_screen()
+
+    with tab2:
+        vertical_screen()
+
+
+def generate_screen():
+    """Screen A: Generate 20 banners"""
+
+    st.header("1. LP情報の入力")
+
+    # Input form
+    col1, col2 = st.columns([3, 1])
+
+    with col1:
+        lp_url = st.text_input(
+            "LP URL",
+            placeholder="https://example.com/lp",
+            value=st.session_state.get('lp_url', '')
+        )
+
+    with col2:
+        generate_button = st.button(
+            "生成開始",
+            type="primary",
+            use_container_width=True,
+            disabled=not st.session_state.get('operator')
+        )
+
+    if not st.session_state.get('operator'):
+        st.warning("サイドバーで実行者名を入力してください")
+
+    # Generate banners
+    if generate_button:
+        if not validate_url(lp_url):
+            st.error("有効なURLを入力してください")
+            return
+
+        st.session_state.lp_url = lp_url
+
+        with st.spinner("バナーを生成中..."):
+            try:
+                success = generate_banners_workflow(
+                    lp_url,
+                    st.session_state.operator,
+                    st.session_state.case_name,
+                    st.session_state.num_candidates,
+                    st.session_state.num_final_concepts
+                )
+
+                if success:
+                    st.success(f"✅ 20枚のバナーを生成しました！")
+                    st.rerun()
+                else:
+                    st.error("バナー生成に失敗しました")
+
+            except Exception as e:
+                st.error(f"エラーが発生しました: {str(e)}")
+                logger.error(f"Generation error: {traceback.format_exc()}")
+
+    # Display results
+    if st.session_state.lp_data:
+        st.header("2. 抽出結果")
+
+        with st.expander("LP情報", expanded=False):
+            lp_data = st.session_state.lp_data
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                st.subheader("基本情報")
+                st.write(f"**タイトル:** {lp_data.title}")
+                st.write(f"**説明:** {lp_data.description}")
+
+            with col2:
+                st.subheader("スクリーンショット")
+                if Path(lp_data.screenshot_path).exists():
+                    st.image(lp_data.screenshot_path, width=300)
+
+            st.subheader("見出し")
+            for i, heading in enumerate(lp_data.headings[:5], 1):
+                st.write(f"{i}. {heading}")
+
+    if st.session_state.concepts:
+        with st.expander("採用コンセプト", expanded=False):
+            for concept in st.session_state.concepts:
+                st.write(f"**コンセプト {concept.concept_id}**")
+                st.write(f"- 訴求角度: {concept.angle}")
+                st.write(f"- ターゲット: {concept.target}")
+                st.write(f"- 見出し: {concept.headline}")
+                st.write(f"- 補足: {concept.subcopy}")
+                st.write(f"- CTA: {concept.cta}")
+                st.divider()
+
+    if st.session_state.banners:
+        st.header("3. 生成されたバナー (20枚)")
+
+        # Sort options
+        sort_by = st.selectbox(
+            "並び替え",
+            ["スコア順（降順）", "コンセプトID順", "テンプレートID順"],
+            index=0
+        )
+
+        banners = st.session_state.banners.copy()
+
+        if sort_by == "スコア順（降順）":
+            banners.sort(key=lambda x: x.total_score or 0, reverse=True)
+        elif sort_by == "コンセプトID順":
+            banners.sort(key=lambda x: (x.concept_id, x.template_id))
+        elif sort_by == "テンプレートID順":
+            banners.sort(key=lambda x: (x.template_id, x.concept_id))
+
+        # Display banners in grid
+        cols_per_row = 4
+        for i in range(0, len(banners), cols_per_row):
+            cols = st.columns(cols_per_row)
+
+            for j, col in enumerate(cols):
+                if i + j < len(banners):
+                    banner = banners[i + j]
+
+                    with col:
+                        display_banner_card(banner)
+
+
+def display_banner_card(spec: BannerSpec):
+    """Display a banner card with checkbox"""
+
+    if spec.output_path and Path(spec.output_path).exists():
+        st.image(spec.output_path, use_container_width=True)
+
+        # Checkbox for selection
+        is_selected = spec in st.session_state.selected_banners
+        selected = st.checkbox(
+            "選択",
+            value=is_selected,
+            key=f"select_{spec.concept_id}_{spec.template_id}"
+        )
+
+        if selected and not is_selected:
+            st.session_state.selected_banners.append(spec)
+        elif not selected and is_selected:
+            st.session_state.selected_banners.remove(spec)
+
+        # Info
+        st.caption(f"C{spec.concept_id:02d}_{spec.template_id}")
+
+        if spec.scores:
+            total = spec.total_score
+            st.caption(f"スコア: {total}/30")
+            st.caption(
+                f"C:{spec.scores['click_score']} "
+                f"V:{spec.scores['visual_score']} "
+                f"M:{spec.scores['message_score']}"
+            )
+    else:
+        st.error("画像が見つかりません")
+
+
+def vertical_screen():
+    """Screen B: Generate vertical banners"""
+
+    st.header("縦長バナー展開")
+
+    if not st.session_state.selected_banners:
+        st.info("新規生成タブでバナーを選択してください")
+        return
+
+    st.write(f"**選択中:** {len(st.session_state.selected_banners)}枚")
+
+    # Size selection
+    st.subheader("生成サイズ")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        size_9x16 = st.checkbox("1080×1920 (9:16)", value=True)
+
+    with col2:
+        size_4x5 = st.checkbox("1080×1350 (4:5)", value=True)
+
+    if not size_9x16 and not size_4x5:
+        st.warning("少なくとも1つのサイズを選択してください")
+        return
+
+    # Calculate count
+    size_count = sum([size_9x16, size_4x5])
+    total_count = len(st.session_state.selected_banners) * size_count
+
+    st.info(f"生成枚数: {total_count}枚")
+
+    # Generate button
+    if st.button("縦長バナーを生成", type="primary", use_container_width=True):
+        size_keys = []
+        if size_9x16:
+            size_keys.append("9x16")
+        if size_4x5:
+            size_keys.append("4x5")
+
+        with st.spinner(f"{total_count}枚の縦長バナーを生成中..."):
+            try:
+                success = generate_vertical_workflow(
+                    st.session_state.selected_banners,
+                    size_keys
+                )
+
+                if success:
+                    st.success(f"✅ {total_count}枚の縦長バナーを生成しました！")
+                    st.rerun()
+                else:
+                    st.error("縦長バナー生成に失敗しました")
+
+            except Exception as e:
+                st.error(f"エラーが発生しました: {str(e)}")
+                logger.error(f"Vertical generation error: {traceback.format_exc()}")
+
+    # Display vertical banners
+    if st.session_state.vertical_banners:
+        st.header("生成された縦長バナー")
+
+        # Group by size
+        by_size = {}
+        for spec in st.session_state.vertical_banners:
+            size_key = f"{spec.width}x{spec.height}"
+            if size_key not in by_size:
+                by_size[size_key] = []
+            by_size[size_key].append(spec)
+
+        for size_key, specs in by_size.items():
+            st.subheader(size_key)
+
+            cols_per_row = 3
+            for i in range(0, len(specs), cols_per_row):
+                cols = st.columns(cols_per_row)
+
+                for j, col in enumerate(cols):
+                    if i + j < len(specs):
+                        spec = specs[i + j]
+
+                        with col:
+                            if spec.output_path and Path(spec.output_path).exists():
+                                st.image(spec.output_path, use_container_width=True)
+                                st.caption(f"C{spec.concept_id:02d}_{spec.template_id}")
+                            else:
+                                st.error("画像が見つかりません")
+
+
+def generate_banners_workflow(
+    lp_url: str,
+    operator: str,
+    case_name: Optional[str],
+    num_candidates: int,
+    num_final: int
+) -> bool:
+    """
+    Complete workflow to generate 20 banners
+
+    Returns:
+        True if successful
+    """
+    try:
+        # Initialize
+        run_id = generate_run_id()
+        st.session_state.run_id = run_id
+
+        run_metadata = RunMetadata.create(run_id, operator, lp_url, case_name)
+
+        progress_bar = st.progress(0)
+        status_text = st.empty()
+
+        # Step 1: Scrape LP
+        status_text.text("LP情報を取得中...")
+        progress_bar.progress(10)
+
+        lp_data = scrape_lp(lp_url, run_id)
+        st.session_state.lp_data = lp_data
+
+        # Step 2: Generate concepts
+        status_text.text("コンセプトを生成中...")
+        progress_bar.progress(20)
+
+        text_ai = TextAI()
+        concepts = text_ai.generate_concepts(lp_data, num_candidates, num_final)
+        st.session_state.concepts = concepts
+
+        # Step 3: Generate banner specs
+        status_text.text("バナー仕様を生成中...")
+        progress_bar.progress(30)
+
+        specs = generate_banner_specs(run_id, concepts)
+
+        # Step 4: Generate backgrounds
+        status_text.text("背景画像を生成中（20枚）...")
+        progress_bar.progress(40)
+
+        fal_client = FalClient()
+
+        for i, spec in enumerate(specs):
+            status_text.text(f"背景を生成中 {i+1}/20...")
+            progress_bar.progress(40 + int((i / len(specs)) * 30))
+
+            bg_url = fal_client.generate_background(spec.bg_prompt)
+            spec.bg_image_url = bg_url
+
+        # Step 5: Render banners
+        status_text.text("バナーを描画中...")
+        progress_bar.progress(70)
+
+        for i, spec in enumerate(specs):
+            status_text.text(f"バナーを描画中 {i+1}/20...")
+            progress_bar.progress(70 + int((i / len(specs)) * 15))
+
+            render_banner(spec)
+
+        # Step 6: Evaluate banners
+        status_text.text("バナーを評価中...")
+        progress_bar.progress(85)
+
+        evaluator = BannerEvaluator()
+
+        for i, spec in enumerate(specs):
+            status_text.text(f"評価中 {i+1}/20...")
+            progress_bar.progress(85 + int((i / len(specs)) * 10))
+
+            if spec.output_path:
+                scores = evaluator.evaluate(spec, Path(spec.output_path))
+                spec.scores = scores
+
+        # Step 7: Save specs
+        status_text.text("仕様を保存中...")
+        progress_bar.progress(95)
+
+        for spec in specs:
+            save_banner_spec(spec)
+
+        # Complete
+        progress_bar.progress(100)
+        status_text.text("完了！")
+
+        st.session_state.banners = specs
+        run_metadata.status = "completed"
+
+        return True
+
+    except Exception as e:
+        logger.error(f"Workflow error: {traceback.format_exc()}")
+        run_metadata.status = "failed"
+        run_metadata.error_message = str(e)
+        raise
+
+
+def generate_vertical_workflow(
+    selected_specs: List[BannerSpec],
+    size_keys: List[str]
+) -> bool:
+    """
+    Generate vertical banners from selected specs
+
+    Returns:
+        True if successful
+    """
+    try:
+        run_metadata = RunMetadata(
+            run_id=st.session_state.run_id,
+            timestamp="",
+            operator=st.session_state.operator,
+            lp_url=st.session_state.lp_url,
+            status="processing"
+        )
+
+        progress_bar = st.progress(0)
+        status_text = st.empty()
+
+        fal_client = FalClient()
+        vertical_specs = []
+
+        total_count = len(selected_specs) * len(size_keys)
+        current = 0
+
+        for spec in selected_specs:
+            # Generate vertical specs
+            v_specs = generate_vertical_specs(spec, size_keys)
+
+            for v_spec in v_specs:
+                current += 1
+                status_text.text(f"生成中 {current}/{total_count}...")
+                progress_bar.progress(int((current / total_count) * 90))
+
+                # Expand background to vertical
+                expansion_prompt = create_vertical_expansion_prompt(
+                    v_spec.bg_prompt,
+                    v_spec.size_key
+                )
+
+                bg_url = fal_client.edit_background_vertical(
+                    spec.bg_image_url,
+                    expansion_prompt,
+                    v_spec.size_key
+                )
+
+                v_spec.bg_image_url = bg_url
+
+                # Render
+                render_banner(v_spec)
+
+                # Save spec
+                save_banner_spec(v_spec)
+
+                vertical_specs.append(v_spec)
+
+        status_text.text("完了！")
+        progress_bar.progress(100)
+
+        st.session_state.vertical_banners.extend(vertical_specs)
+
+        return True
+
+    except Exception as e:
+        logger.error(f"Vertical workflow error: {traceback.format_exc()}")
+        raise
+
+
+if __name__ == "__main__":
+    main()

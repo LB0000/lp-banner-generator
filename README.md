@@ -1,0 +1,210 @@
+# LP Banner Generator
+
+LP URLから広告バナーを自動生成するツール。LPの内容を解析し、日本語コピーを作成して、デザイン重視の広告バナーを20案生成します。気に入った案だけを縦長2サイズ（9:16、4:5）に展開できます。
+
+## 特徴
+
+- **自動LP解析**: Playwrightでページを取得し、タイトル・見出し・CTA候補を自動抽出
+- **AIコピー生成**: GPT-4oで訴求角度の異なるコンセプトを生成・評価
+- **誤字対策**: コピー生成後に校正を実施し、文字量超過時は自動短縮
+- **デザイン重視**: fal.ai Nano Banana Proで高品質な背景を生成し、テキストはシステム側で確定描画
+- **10種テンプレート**: 見出し強調、CTA強調、シンプルなど多様なデザインパターン
+- **縦長展開**: 1:1で作成したバナーを9:16と4:5に自動展開（選択可能）
+- **自動評価**: 生成したバナーをクリック誘導力・視覚的インパクト・メッセージ伝達力で評価
+
+## 出力仕様
+
+### 初回生成
+- サイズ: 1080×1080
+- 本数: 20枚（コンセプト2個 × テンプレ10種）
+
+### 縦長展開
+- サイズ: 1080×1920（9:16）、1080×1350（4:5）
+- 本数: 選択枚数 × 選択サイズ数
+- 方式: 背景をAIで拡張し、テキストを再配置して描画
+
+## 技術スタック
+
+- **UI**: Streamlit
+- **LP取得**: Playwright
+- **テキスト生成**: OpenAI GPT-4o
+- **画像生成**: fal.ai Nano Banana Pro
+- **画像編集**: fal.ai Nano Banana Pro Edit
+- **保存**: Google Drive & Sheets（オプション）
+
+## クイックスタート
+
+### Web上で動作確認（5分）
+
+Streamlit Cloudを使って最速でデプロイ:
+👉 **[Web動作確認ガイド](docs/WEB_DEPLOY.md)**
+
+### ローカル実行（推奨）
+
+詳細は [QUICKSTART.md](QUICKSTART.md) を参照。
+
+## セットアップ
+
+### 1. 依存関係のインストール
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Playwrightのインストール
+
+```bash
+playwright install chromium
+```
+
+### 3. 環境変数の設定
+
+`.env.example`をコピーして`.env`を作成し、APIキーを設定:
+
+```bash
+cp .env.example .env
+```
+
+`.env`ファイルを編集:
+
+```env
+# 必須
+FAL_KEY=your_fal_api_key_here
+OPENAI_API_KEY=your_openai_api_key_here
+
+# オプション（Google Drive/Sheets保存を使う場合）
+GOOGLE_DRIVE_FOLDER_ID=your_drive_folder_id
+GOOGLE_SHEETS_ID=your_sheets_id
+```
+
+### 4. Google Drive/Sheets設定（オプション）
+
+Drive/Sheetsへの自動アップロードを使う場合:
+
+1. Google Cloud Consoleでサービスアカウントを作成
+2. Drive API、Sheets APIを有効化
+3. サービスアカウントキー（JSON）をダウンロード
+4. プロジェクトルートに`credentials.json`として保存
+5. DriveフォルダとSheetsをサービスアカウントと共有
+
+## 実行方法
+
+```bash
+streamlit run app.py
+```
+
+ブラウザで `http://localhost:8501` にアクセス
+
+## 使い方
+
+### 新規生成
+
+1. サイドバーで実行者名を入力
+2. LP URLを入力
+3. 「生成開始」をクリック
+4. 20枚のバナーが生成され、スコア順で表示されます
+
+### 縦長展開
+
+1. 新規生成タブで気に入ったバナーを選択（複数可）
+2. 「縦長展開」タブに移動
+3. 生成サイズ（9:16、4:5）を選択
+4. 「縦長バナーを生成」をクリック
+
+## ディレクトリ構造
+
+```
+lp-banner-generator/
+├── app.py                  # Streamlitアプリ
+├── requirements.txt        # 依存関係
+├── .env                    # 環境変数（作成必要）
+├── .env.example            # 環境変数テンプレート
+├── credentials.json        # Google認証情報（オプション）
+├── src/
+│   ├── schema.py          # データモデル
+│   ├── utils.py           # ユーティリティ関数
+│   ├── scraper.py         # LP取得
+│   ├── text_ai.py         # テキスト生成・校正
+│   ├── fal_client.py      # fal.ai API
+│   ├── banner_specs.py    # バナー仕様管理
+│   ├── renderer.py        # バナー描画
+│   ├── evaluator.py       # バナー評価
+│   └── storage.py         # Drive/Sheets保存
+├── templates/
+│   └── README.md          # テンプレート説明
+└── assets/
+    └── runs/              # 実行ごとのデータ
+        └── <run_id>/
+            ├── lp/        # LP情報
+            ├── bg/        # 背景画像
+            ├── out/       # 完成バナー
+            └── spec/      # バナー仕様JSON
+```
+
+## 生成コスト
+
+fal.ai APIコール数（1回のrun）:
+
+- 初回生成: 20回（1080×1080背景）
+- 縦長展開: 選択枚数S × 2回（9:16と4:5の背景拡張）
+- **合計**: 20 + (S × 2)回
+
+例: 7枚を縦長展開する場合 → 20 + (7 × 2) = 34回
+
+## 設定のカスタマイズ
+
+### コンセプト生成数
+
+サイドバーの「高度な設定」で変更可能:
+- コンセプト候補数（デフォルト: 6）
+- 最終コンセプト数（デフォルト: 2）
+
+### テキスト上限
+
+`src/schema.py`の`DEFAULT_TEXT_LIMITS`を編集:
+
+```python
+DEFAULT_TEXT_LIMITS = {
+    "headline": 18,   # 見出し文字数
+    "subcopy": 30,    # 補足文字数
+    "cta": 8,         # CTA文字数
+}
+```
+
+### テンプレートレイアウト
+
+`src/banner_specs.py`の`TEMPLATE_CONFIGS`を編集して、各テンプレートのフォントサイズ・配置を調整できます。
+
+## トラブルシューティング
+
+### Playwright エラー
+
+```bash
+playwright install chromium
+```
+
+### fal.ai APIエラー
+
+- APIキーが正しく設定されているか確認
+- fal.aiの利用上限を確認
+
+### Google Drive/Sheets エラー
+
+- `credentials.json`が配置されているか確認
+- サービスアカウントに適切な権限があるか確認
+- Drive/Sheetsがサービスアカウントと共有されているか確認
+
+## エラー処理
+
+- **LP取得失敗**: 403/404/タイムアウト時はrun_idとURLをログに記録して終了
+- **AIエラー**: JSON生成失敗時は1回再試行
+- **fal.ai失敗**: 同じ入力で1回再試行、失敗時は該当バナーのみ失敗扱いで続行
+- **Drive/Sheets失敗**: ローカル保存は残り、後から手動で再アップロード可能
+
+## ライセンス
+
+社内ツールとして使用
+
+## サポート
+
+問題が発生した場合は、ログファイルとエラーメッセージを確認してください。
