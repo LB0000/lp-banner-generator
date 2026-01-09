@@ -1,7 +1,3 @@
-# System packages for Streamlit Cloud deployment
-# These will be installed via apt-get
-
-# Playwright dependencies
 libnss3
 libnspr4
 libatk1.0-0
