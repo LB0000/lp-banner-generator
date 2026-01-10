@@ -265,21 +265,44 @@ def generate_banner_specs(
 
     Args:
         run_id: Run ID
-        concepts: List of concepts (should be 2)
-        template_ids: List of template IDs to use (default: T01-T10)
+        concepts: List of concepts
+        template_ids: List of template IDs to use (default: auto-selected based on concept count)
 
     Returns:
-        List of 20 BannerSpec objects (1080x1080 only)
+        List of ~10 BannerSpec objects (1080x1080 only)
+        - 1 concept: uses all 10 templates (T01-T10)
+        - 2 concepts: uses 5 templates each (T01-T05 for C1, T06-T10 for C2)
+        - 10 concepts: uses 1 template each (T01 for C1, T02 for C2, etc.)
+        - Other: distributes templates evenly
     """
     if template_ids is None:
-        template_ids = [f"T{i:02d}" for i in range(1, 11)]
+        # Auto-select templates based on number of concepts
+        num_concepts = len(concepts)
+        all_templates = [f"T{i:02d}" for i in range(1, 11)]
 
-    logger.info(f"Generating specs: {len(concepts)} concepts × {len(template_ids)} templates")
+        if num_concepts == 1:
+            # Use all 10 templates for single concept
+            template_ids = all_templates
+        elif num_concepts == 2:
+            # Split templates: 5 per concept
+            template_ids = all_templates  # Will be split below
+        elif num_concepts == 10:
+            # Use 1 template per concept (perfect match)
+            template_ids = all_templates  # Will be paired 1:1 below
+        else:
+            # Distribute evenly (3-9 concepts)
+            templates_per_concept = max(1, 10 // num_concepts)
+            template_ids = all_templates[:templates_per_concept * num_concepts]
+
+    logger.info(f"Generating specs: {len(concepts)} concepts × templates")
 
     specs = []
+    num_concepts = len(concepts)
 
-    for concept in concepts:
-        for template_id in template_ids:
+    # Special handling for 10 concepts: 1 template per concept
+    if num_concepts == 10:
+        for i, concept in enumerate(concepts):
+            template_id = template_ids[i]
             template = load_template_config(template_id)
             layout = template.get_layout("1x1")
             width, height = SIZES["1x1"]
@@ -301,6 +324,61 @@ def generate_banner_specs(
             )
 
             specs.append(spec)
+    # Special handling for 2 concepts: split templates 5-5
+    elif num_concepts == 2:
+        for i, concept in enumerate(concepts):
+            # C1 gets T01-T05, C2 gets T06-T10
+            start_idx = i * 5
+            end_idx = start_idx + 5
+            concept_templates = template_ids[start_idx:end_idx]
+
+            for template_id in concept_templates:
+                template = load_template_config(template_id)
+                layout = template.get_layout("1x1")
+                width, height = SIZES["1x1"]
+
+                # Create background prompt with aspect ratio optimization
+                bg_prompt = create_background_prompt(concept.design_hint, aspect_ratio="1:1")
+
+                spec = BannerSpec(
+                    run_id=run_id,
+                    concept_id=concept.concept_id,
+                    template_id=template_id,
+                    size_key="1x1",
+                    width=width,
+                    height=height,
+                    headline=concept.headline,
+                    subcopy=concept.subcopy,
+                    cta=concept.cta,
+                    bg_prompt=bg_prompt
+                )
+
+                specs.append(spec)
+    else:
+        # For 1 concept or 3+ concepts: use all selected templates for each concept
+        for concept in concepts:
+            for template_id in template_ids:
+                template = load_template_config(template_id)
+                layout = template.get_layout("1x1")
+                width, height = SIZES["1x1"]
+
+                # Create background prompt with aspect ratio optimization
+                bg_prompt = create_background_prompt(concept.design_hint, aspect_ratio="1:1")
+
+                spec = BannerSpec(
+                    run_id=run_id,
+                    concept_id=concept.concept_id,
+                    template_id=template_id,
+                    size_key="1x1",
+                    width=width,
+                    height=height,
+                    headline=concept.headline,
+                    subcopy=concept.subcopy,
+                    cta=concept.cta,
+                    bg_prompt=bg_prompt
+                )
+
+                specs.append(spec)
 
     logger.info(f"Generated {len(specs)} banner specs")
     return specs

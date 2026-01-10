@@ -104,6 +104,8 @@ class BannerRenderer:
 <head>
     <meta charset="UTF-8">
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap');
+
         * {{
             margin: 0;
             padding: 0;
@@ -114,7 +116,7 @@ class BannerRenderer:
             width: {spec.width}px;
             height: {spec.height}px;
             overflow: hidden;
-            font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+            font-family: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic', 'Meiryo', sans-serif;
             position: relative;
         }}
 
@@ -253,10 +255,17 @@ class BannerRenderer:
                 )
                 page = context.new_page()
 
-                # Set content
+                # Set content and wait for fonts
                 page.set_content(html, wait_until="networkidle")
 
-                # Wait for images to load
+                # Wait for fonts to load
+                page.evaluate("""
+                    async () => {
+                        await document.fonts.ready;
+                    }
+                """)
+
+                # Additional wait for images and rendering
                 page.wait_for_timeout(2000)
 
                 # Take screenshot

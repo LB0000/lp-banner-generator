@@ -113,12 +113,12 @@ def main():
             default_final = 1
             default_evaluation = False
         elif preset == "標準（10枚）":
-            default_candidates = 3
+            default_candidates = 1
             default_final = 1
-            default_evaluation = True
+            default_evaluation = False
         elif preset == "多め（20枚）":
-            default_candidates = 6
-            default_final = 2
+            default_candidates = 15
+            default_final = 10
             default_evaluation = True
         else:  # カスタム
             default_candidates = st.session_state.get('num_candidates', 3)
@@ -128,7 +128,7 @@ def main():
         num_candidates = st.number_input(
             "コンセプト候補数",
             min_value=2,
-            max_value=10,
+            max_value=15,
             value=default_candidates,
             disabled=(preset != "カスタム")
         )
@@ -136,7 +136,7 @@ def main():
         num_final_concepts = st.number_input(
             "最終コンセプト数",
             min_value=1,
-            max_value=5,
+            max_value=10,
             value=default_final,
             disabled=(preset != "カスタム")
         )

@@ -115,12 +115,13 @@ class ImageClient:
                 logger.info(f"Image generation attempt {attempt + 1}/{max_retries + 1}")
 
                 # Call Gemini API with new SDK
-                # Note: response_modalities is not needed when image_config is specified
+                # CRITICAL: Must specify response_modalities=['IMAGE'] for image generation
                 # Use 2K resolution for balance between quality and speed
                 response = self.client.models.generate_content(
                     model=self.model,
                     contents=prompt,
                     config=types.GenerateContentConfig(
+                        response_modalities=['IMAGE'],  # REQUIRED for image generation
                         image_config=types.ImageConfig(
                             aspect_ratio=aspect_ratio,
                             image_size="2K"  # Options: "1K", "2K", "4K"
@@ -222,79 +223,37 @@ class ImageClient:
 def create_background_prompt(design_hint: str, ensure_no_text: bool = True, aspect_ratio: str = "1:1") -> str:
     """
     Create enhanced background generation prompt from design hint
-    
-    Applies prompt engineering best practices:
-    - Quality enhancement keywords
-    - Aspect ratio specific composition
-    - Professional rendering instructions
-    - Negative prompts for unwanted elements
-    
+
+    Simplified version that preserves the original design_hint as primary instruction
+
     Args:
         design_hint: Design direction from concept (from text_ai.py)
         ensure_no_text: Whether to explicitly add "no text" instruction
         aspect_ratio: Aspect ratio for composition optimization (1:1, 4:5, 9:16)
-    
+
     Returns:
         Complete enhanced background generation prompt
     """
-    
-    # Start with base design hint
+
+    # Start with base design hint (most important)
     prompt_parts = [design_hint]
-    
-    # Add aspect ratio specific composition guidance
-    composition_guide = _get_composition_guidance(aspect_ratio)
-    if composition_guide:
-        prompt_parts.append(composition_guide)
-    
-    # Add quality enhancement keywords
-    quality_keywords = [
-        "professional commercial photography",
-        "8K resolution",
-        "ultra detailed",
-        "high quality render",
-        "sharp focus"
-    ]
-    prompt_parts.append(", ".join(quality_keywords))
-    
-    # Add rendering technique keywords for depth and realism
-    rendering_keywords = [
-        "volumetric lighting",
-        "ambient occlusion",
-        "depth of field effect",
-        "color grading",
-        "professional color correction"
-    ]
-    prompt_parts.append(", ".join(rendering_keywords))
-    
-    # Add explicit exclusions (negative prompts embedded in instruction)
+
+    # Add aspect ratio specific composition guidance if needed
+    if aspect_ratio != "1:1":
+        composition_guide = _get_composition_guidance(aspect_ratio)
+        if composition_guide:
+            prompt_parts.append(composition_guide)
+
+    # Add minimal quality keywords
+    prompt_parts.append("high quality, 8K resolution, professional render")
+
+    # Add essential exclusions
     if ensure_no_text:
-        exclusions = [
-            "IMPORTANT: No text",
-            "no letters",
-            "no words",
-            "no numbers",
-            "no UI elements",
-            "no buttons",
-            "no labels",
-            "no watermarks",
-            "no logos with text",
-            "background image only"
-        ]
-        prompt_parts.append(". " + ", ".join(exclusions))
-    
-    # Additional quality exclusions
-    quality_exclusions = [
-        "no blur",
-        "no noise artifacts",
-        "no pixelation",
-        "no compression artifacts",
-        "no distortion"
-    ]
-    prompt_parts.append(", ".join(quality_exclusions))
-    
-    # Combine all parts
+        prompt_parts.append("IMPORTANT: No text, no letters, no words, no UI elements, background only")
+
+    # Combine all parts with proper separators
     final_prompt = ". ".join(prompt_parts)
-    
+
     return final_prompt
 
 
