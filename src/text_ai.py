@@ -26,7 +26,7 @@ class TextAI:
             api_key: Google API key (if None, loads from env)
             model: Gemini model to use
         """
-        self.api_key = api_key or get_required_env("GOOGLE_API_KEY")
+        self.api_key = api_key or get_required_env("GEMINI_API_KEY")
         genai.configure(api_key=self.api_key)
         self.model_name = model
         
