@@ -147,7 +147,8 @@ IMPORTANT: This is a complete banner design, not just a background. Include ALL 
         cta: str,
         brand_colors: list[str],
         aspect_ratio: str = "1:1",
-        max_retries: int = 1
+        max_retries: int = 1,
+        product_context: Optional[dict] = None
     ) -> str:
         """
         Generate banner using multiple reference images with 2-stage approach
@@ -163,6 +164,10 @@ IMPORTANT: This is a complete banner design, not just a background. Include ALL 
             brand_colors: List of brand colors (hex codes like ["#FF6B6B", "#4ECDC4"])
             aspect_ratio: Aspect ratio (1:1, 4:5, 9:16)
             max_retries: Maximum number of retries on failure
+            product_context: Optional dict with product/service info for visual elements
+                - industry: Industry category (e.g., "SaaS", "E-commerce", "Health")
+                - lp_summary: Brief description of product/service
+                - target_persona: Target audience description
 
         Returns:
             Path to generated banner image file
@@ -176,6 +181,7 @@ IMPORTANT: This is a complete banner design, not just a background. Include ALL 
         logger.info(f"Subcopy: {subcopy}")
         logger.info(f"CTA: {cta}")
         logger.info(f"Brand colors: {brand_colors}")
+        logger.info(f"Product context: {product_context}")
 
         # Load reference images
         reference_images = []
@@ -201,6 +207,9 @@ IMPORTANT: This is a complete banner design, not just a background. Include ALL 
         # Stage 2: Generate banner with explicit layout instructions
         color_palette = ", ".join(brand_colors) if brand_colors else "modern professional colors"
 
+        # Build visual elements section based on product context
+        visual_elements_section = self._build_visual_elements_prompt(product_context)
+
         generation_prompt = f"""Create a professional Japanese advertising banner with the following EXACT specifications:
 
 === LAYOUT STRUCTURE (from reference analysis) ===
@@ -210,6 +219,9 @@ IMPORTANT: This is a complete banner design, not just a background. Include ALL 
 【見出し / Headline】: {headline}
 【サブコピー / Subcopy】: {subcopy}
 【CTAボタン / CTA Button】: {cta}
+
+=== VISUAL ELEMENTS (IMPORTANT - include relevant imagery) ===
+{visual_elements_section}
 
 === COLOR SCHEME ===
 Brand colors: {color_palette}
@@ -229,8 +241,8 @@ Brand colors: {color_palette}
 === OUTPUT REQUIREMENTS ===
 - Aspect ratio: {aspect_ratio}
 - Resolution: 2K (high quality)
-- Professional advertising quality
-- Clean, modern design
+- Professional advertising quality with compelling visual elements
+- Clean, modern design with product-relevant imagery
 - No watermarks or artifacts
 
 Generate the banner image now."""
@@ -238,6 +250,134 @@ Generate the banner image now."""
         logger.info(f"Stage 2 - Generation prompt length: {len(generation_prompt)} chars")
 
         return self._generate_with_retry(generation_prompt, aspect_ratio, max_retries)
+
+    def _build_visual_elements_prompt(self, product_context: Optional[dict]) -> str:
+        """
+        Build visual elements section of the prompt based on product context
+
+        Args:
+            product_context: Dict with industry, lp_summary, target_persona
+
+        Returns:
+            Visual elements prompt section
+        """
+        if not product_context:
+            return self._get_default_visual_elements()
+
+        industry = product_context.get("industry", "").lower()
+        lp_summary = product_context.get("lp_summary", "")
+        target_persona = product_context.get("target_persona", "")
+
+        # Industry-specific visual recommendations
+        industry_visuals = {
+            "saas": {
+                "people": "Professional business person using laptop/tablet, modern office environment",
+                "elements": "Dashboard UI mockups, data visualization graphics, cloud icons, integration diagrams",
+                "style": "Clean tech aesthetic, floating UI elements, gradient overlays"
+            },
+            "tech": {
+                "people": "Young professional or developer, casual but smart appearance",
+                "elements": "Code snippets, device mockups (laptop, phone), abstract tech patterns",
+                "style": "Futuristic, dark mode aesthetic, neon accents, geometric shapes"
+            },
+            "e-commerce": {
+                "people": "Happy customer holding product, lifestyle shot, diverse representation",
+                "elements": "Product images, shopping bags, discount badges, star ratings",
+                "style": "Vibrant, energetic, promotional feel with sale graphics"
+            },
+            "ecommerce": {
+                "people": "Happy customer holding product, lifestyle shot, diverse representation",
+                "elements": "Product images, shopping bags, discount badges, star ratings",
+                "style": "Vibrant, energetic, promotional feel with sale graphics"
+            },
+            "finance": {
+                "people": "Confident professional in business attire, trustworthy appearance",
+                "elements": "Growth charts, upward arrows, coin/money graphics (abstract), security icons",
+                "style": "Professional, trustworthy, blue/green tones, clean lines"
+            },
+            "health": {
+                "people": "Healthy, active person smiling, doctor/medical professional (if relevant)",
+                "elements": "Heart icons, wellness symbols, nature elements, medical icons (subtle)",
+                "style": "Fresh, clean, calming colors (blue, green, white), natural imagery"
+            },
+            "healthcare": {
+                "people": "Healthy, active person smiling, doctor/medical professional (if relevant)",
+                "elements": "Heart icons, wellness symbols, nature elements, medical icons (subtle)",
+                "style": "Fresh, clean, calming colors (blue, green, white), natural imagery"
+            },
+            "education": {
+                "people": "Engaged student or instructor, diverse age groups learning",
+                "elements": "Books, graduation caps, certificates, learning icons, progress indicators",
+                "style": "Inspiring, aspirational, warm and encouraging colors"
+            },
+            "luxury": {
+                "people": "Elegant, sophisticated person, aspirational lifestyle",
+                "elements": "Premium product shots, gold/silver accents, minimal decorative elements",
+                "style": "High-end, minimal, black/gold/white palette, elegant typography"
+            },
+            "real_estate": {
+                "people": "Happy family or couple, professional real estate agent",
+                "elements": "Beautiful property images, home icons, location pins, floor plans",
+                "style": "Warm, inviting, lifestyle-focused, natural lighting"
+            },
+            "beauty": {
+                "people": "Beautiful model with glowing skin, close-up portrait, diverse beauty",
+                "elements": "Product swatches, before/after hints, sparkle effects, flower petals",
+                "style": "Soft, luminous, feminine or unisex depending on brand, pastel or bold colors"
+            },
+            "fitness": {
+                "people": "Athletic person in action, muscular build, determined expression",
+                "elements": "Gym equipment silhouettes, progress bars, energy effects, motion blur",
+                "style": "Dynamic, energetic, bold colors, strong contrast"
+            }
+        }
+
+        # Get industry-specific visuals or default
+        visuals = industry_visuals.get(industry, {
+            "people": "Professional person relevant to the service, approachable and trustworthy",
+            "elements": "Relevant icons and graphics that support the message",
+            "style": "Modern, professional, clean design"
+        })
+
+        # Build the visual elements prompt
+        prompt_parts = [
+            f"**PEOPLE/MODELS**: {visuals['people']}",
+            f"**GRAPHIC ELEMENTS**: {visuals['elements']}",
+            f"**VISUAL STYLE**: {visuals['style']}"
+        ]
+
+        # Add context-specific guidance
+        if lp_summary:
+            prompt_parts.append(f"**PRODUCT CONTEXT**: This banner is for: {lp_summary[:150]}")
+
+        if target_persona:
+            prompt_parts.append(f"**TARGET AUDIENCE**: Design should appeal to: {target_persona[:100]}")
+
+        # Add general guidelines
+        prompt_parts.extend([
+            "",
+            "**COMPOSITION GUIDELINES**:",
+            "- Include at least ONE relevant person/model or product image (not just abstract shapes)",
+            "- Person/product should be positioned to complement text, not overlap",
+            "- Use lifestyle imagery that resonates with the target audience",
+            "- Balance visual elements with text areas - ensure text remains readable",
+            "- Create depth with layered elements (foreground person, midground graphics, background)"
+        ])
+
+        return "\n".join(prompt_parts)
+
+    def _get_default_visual_elements(self) -> str:
+        """Return default visual elements when no product context is available"""
+        return """**PEOPLE/MODELS**: Include a professional, approachable person relevant to the service
+**GRAPHIC ELEMENTS**: Modern icons, abstract shapes, subtle decorative elements
+**VISUAL STYLE**: Clean, professional, contemporary design
+
+**COMPOSITION GUIDELINES**:
+- Include at least ONE relevant person/model or compelling product visual
+- Person should be positioned to complement text areas, not overlap with headlines
+- Create depth with layered elements (foreground, midground, background)
+- Balance visual interest with text readability
+- Use lifestyle imagery that creates emotional connection"""
 
     def _analyze_reference_layouts(self, reference_images: list[PIL.Image.Image]) -> str:
         """

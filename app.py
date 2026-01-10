@@ -508,6 +508,15 @@ def generate_banners_workflow(
                 logger.warning(f"No reference images found: {e}, using fallback")
                 reference_paths = []
 
+            # Build product context from LP analysis for visual element generation
+            product_context = {
+                "industry": lp_data.industry or "",
+                "lp_summary": lp_data.lp_summary or "",
+                "target_persona": lp_data.target_persona or "",
+                "competitive_advantage": lp_data.competitive_advantage or "",
+                "design_style": lp_data.design_style or ""
+            }
+
             # Generate complete banner using multiple references (2-stage approach)
             if reference_paths:
                 banner_path = image_client.generate_banner_from_references(
@@ -516,7 +525,8 @@ def generate_banners_workflow(
                     subcopy=spec.subcopy,
                     cta=spec.cta,
                     brand_colors=brand_colors,
-                    aspect_ratio="1:1"
+                    aspect_ratio="1:1",
+                    product_context=product_context
                 )
             else:
                 # Fallback to integrated generation without reference
