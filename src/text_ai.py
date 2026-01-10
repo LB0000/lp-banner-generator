@@ -103,7 +103,27 @@ class TextAI:
    - headline: 見出し（全角{DEFAULT_TEXT_LIMITS['headline']}文字以内）
    - subcopy: 補足コピー（全角{DEFAULT_TEXT_LIMITS['subcopy']}文字以内）
    - cta: CTAボタン文言（全角{DEFAULT_TEXT_LIMITS['cta']}文字以内）
-   - design_hint: 背景デザインの方向性（文字を含めず、雰囲気や色味、写真の内容のみ記述）
+   - design_hint: 背景デザインの方向性（重要：以下のガイドラインに従うこと）
+
+# design_hint作成ガイドライン（必須）
+以下を避け、プロフェッショナルなデザインを提案すること：
+❌ 避けるべき要素:
+- お金、紙幣、硬貨の画像
+- Inter、Roboto、Arialフォント
+- 紫のグラデーション
+- 平坦な白背景
+- 人物の顔写真（顔認識回避のため）
+- テキスト、文字、UIエレメント（背景のみ）
+
+✅ 推奨要素:
+- 業界に合った色彩（Tech: 深い青+明るい青、E-commerce: ブランドカラー+緊急感の赤、Finance: ネイビー+信頼の緑）
+- 抽象的な幾何学模様、グラデーション、テクスチャ
+- レイヤー構造（深度のある背景）
+- 高コントラストな配色
+
+design_hintの例：
+- 良い例: "Deep navy blue background with electric cyan gradient overlay, abstract geometric shapes floating, high contrast modern minimalist aesthetic, clean composition, tech-forward mood"
+- 悪い例: "お金の画像、紫グラデーション" ← これは絶対にNG
 
 # 出力形式
 JSON形式で出力してください:
