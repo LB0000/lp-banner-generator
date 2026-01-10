@@ -4,7 +4,7 @@ LP scraper using Playwright with AI-enhanced extraction
 
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Dict, List
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 from bs4 import BeautifulSoup
 
