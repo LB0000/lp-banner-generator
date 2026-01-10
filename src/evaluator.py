@@ -1,6 +1,6 @@
 """
 Banner evaluator - scores banners using vision AI
-Supports both OpenAI and Google Gemini Vision
+Supports both OpenAI and Google Gemini Vision with new google-genai SDK
 """
 
 import logging
@@ -53,17 +53,16 @@ class BannerEvaluator:
         logger.info(f"BannerEvaluator initialized with provider: {self.provider}, model: {self.model}")
 
     def _init_gemini(self, api_key: Optional[str], model: Optional[str]):
-        """Initialize Gemini Vision client"""
+        """Initialize Gemini Vision client with new SDK"""
         try:
-            import google.generativeai as genai
+            from google import genai
         except ImportError:
-            raise ImportError("google-generativeai not installed")
+            raise ImportError("google-genai not installed")
 
         self.api_key = api_key or get_required_env("GEMINI_API_KEY")
-        self.model = model or "gemini-2.0-flash-exp"
+        self.model = model or "gemini-2.0-flash"
 
-        genai.configure(api_key=self.api_key)
-        self.client = genai.GenerativeModel(self.model)
+        self.client = genai.Client(api_key=self.api_key)
 
     def _init_openai(self, api_key: Optional[str], model: Optional[str]):
         """Initialize OpenAI Vision client"""
@@ -93,9 +92,12 @@ class BannerEvaluator:
 
         try:
             if self.provider == "gemini":
-                # Load image for Gemini
+                # Load image for Gemini with new SDK
                 image = PIL.Image.open(image_path)
-                response = self.client.generate_content([prompt, image])
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=[prompt, image]
+                )
                 scores = self._parse_scores(response.text)
             else:  # openai
                 # Encode image to base64

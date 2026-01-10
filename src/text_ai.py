@@ -1,13 +1,13 @@
 """
 Text generation AI wrapper for concept generation and copy validation
-Uses Google Gemini 2.0 Flash
+Uses Google Gemini 2.0 Flash with new google-genai SDK
 """
 
 import json
 import logging
-from typing import List, Dict, Optional
-import google.generativeai as genai
-from google.generativeai.types import HarmCategory, HarmBlockThreshold
+from typing import List, Optional
+from google import genai
+from google.genai import types
 
 from .schema import LPData, Concept, DEFAULT_TEXT_LIMITS
 from .utils import get_required_env
@@ -21,22 +21,36 @@ class TextAI:
     def __init__(self, api_key: Optional[str] = None, model: str = "gemini-2.0-flash"):
         """
         Initialize TextAI
-        
+
         Args:
             api_key: Google API key (if None, loads from env)
             model: Gemini model to use
         """
         self.api_key = api_key or get_required_env("GEMINI_API_KEY")
-        genai.configure(api_key=self.api_key)
+        self.client = genai.Client(api_key=self.api_key)
         self.model_name = model
-        
+
         # Configure safety settings to be less restrictive for creative content
-        self.safety_settings = {
-            HarmCategory.HARM_CATEGORY_HARASSMENT: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-            HarmCategory.HARM_CATEGORY_HATE_SPEECH: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-            HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-            HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-        }
+        self.safety_settings = [
+            types.SafetySetting(
+                category="HARM_CATEGORY_HARASSMENT",
+                threshold="BLOCK_ONLY_HIGH"
+            ),
+            types.SafetySetting(
+                category="HARM_CATEGORY_HATE_SPEECH",
+                threshold="BLOCK_ONLY_HIGH"
+            ),
+            types.SafetySetting(
+                category="HARM_CATEGORY_SEXUALLY_EXPLICIT",
+                threshold="BLOCK_ONLY_HIGH"
+            ),
+            types.SafetySetting(
+                category="HARM_CATEGORY_DANGEROUS_CONTENT",
+                threshold="BLOCK_ONLY_HIGH"
+            ),
+        ]
+
+        logger.info(f"TextAI initialized with model: {self.model_name}")
 
     def generate_concepts(
         self,
@@ -71,7 +85,7 @@ class TextAI:
 
     def _generate_concept_candidates(self, lp_data: LPData, num: int) -> List[Concept]:
         """Generate concept candidates using Gemini"""
-        
+
         prompt = f"""あなたは広告バナーのコピーライターです。以下のLP情報から、{num}個の広告バナーのコンセプトを生成してください。
 
 # LP情報
@@ -107,16 +121,15 @@ JSON形式で出力してください:
 }}"""
 
         try:
-            model = genai.GenerativeModel(
-                self.model_name,
-                generation_config={"response_mime_type": "application/json"}
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    safety_settings=self.safety_settings
+                )
             )
-            
-            response = model.generate_content(
-                prompt,
-                safety_settings=self.safety_settings
-            )
-            
+
             result = json.loads(response.text)
             concepts = []
 
@@ -168,14 +181,13 @@ JSON形式で出力してください:
 JSON形式: {{"selected": [案番号, ...]}}"""
 
         try:
-            model = genai.GenerativeModel(
-                self.model_name,
-                generation_config={"response_mime_type": "application/json"}
-            )
-            
-            response = model.generate_content(
-                prompt,
-                safety_settings=self.safety_settings
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    safety_settings=self.safety_settings
+                )
             )
 
             result = json.loads(response.text)
@@ -188,7 +200,7 @@ JSON形式: {{"selected": [案番号, ...]}}"""
                     if concept.concept_id == concept_id:
                         selected.append(concept)
                         break
-            
+
             # Fallback
             if not selected:
                 selected = concepts[:num_final]
@@ -219,18 +231,20 @@ JSON形式: {{"selected": [案番号, ...]}}"""
 修正後のテキストのみを出力してください。"""
 
         try:
-            model = genai.GenerativeModel(self.model_name)
-            response = model.generate_content(
-                prompt,
-                safety_settings=self.safety_settings
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    safety_settings=self.safety_settings
+                )
             )
-            
+
             fixed_text = response.text.strip()
-            
+
             # Simple truncation fallback
             if len(fixed_text) > max_chars:
                 fixed_text = fixed_text[:max_chars]
-                
+
             return fixed_text
 
         except Exception as e:

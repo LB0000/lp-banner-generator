@@ -1,10 +1,15 @@
 """
 Gemini image generation client (Nano Banana / Nano Banana Pro)
+Uses the new google-genai SDK
 """
 
 import logging
 from typing import Optional
-import google.generativeai as genai
+from pathlib import Path
+import tempfile
+import uuid
+from google import genai
+from google.genai import types
 
 from .utils import get_required_env
 
@@ -22,12 +27,12 @@ class ImageClient:
             api_key: Gemini API key (if None, loads from env)
         """
         self.api_key = api_key or get_required_env("GEMINI_API_KEY")
-        genai.configure(api_key=self.api_key)
+        self.client = genai.Client(api_key=self.api_key)
 
-        # Use Nano Banana Pro for better quality
-        self.model = genai.GenerativeModel("gemini-2.0-flash-exp")
+        # Use Nano Banana (gemini-2.5-flash-image) for production
+        self.model = "gemini-2.5-flash-image"
 
-        logger.info("ImageClient initialized with Gemini Nano Banana")
+        logger.info(f"ImageClient initialized with {self.model}")
 
     def generate_background(
         self,
@@ -36,7 +41,7 @@ class ImageClient:
         max_retries: int = 1
     ) -> str:
         """
-        Generate background image using Gemini (Nano Banana)
+        Generate background image using Gemini Nano Banana
 
         Args:
             prompt: Generation prompt (should specify "no text", "no UI elements")
@@ -44,28 +49,19 @@ class ImageClient:
             max_retries: Maximum number of retries on failure
 
         Returns:
-            URL or base64 data of generated image
+            Path to generated image file
 
         Raises:
             Exception: If generation fails after retries
         """
-        logger.info(f"Generating background with Gemini: aspect_ratio={aspect_ratio}")
+        logger.info(f"Generating background with {self.model}: aspect_ratio={aspect_ratio}")
         logger.debug(f"Prompt: {prompt}")
 
         # Ensure prompt specifies no text
         if "text" not in prompt.lower() and "文字" not in prompt:
-            prompt = f"{prompt}. No text, no UI elements, no buttons, background only."
+            prompt = f"{prompt}. No text, no letters, no words, no UI elements, no buttons. Background image only."
 
-        # Map aspect ratio to Gemini format
-        aspect_ratio_map = {
-            "1:1": "1:1",
-            "9:16": "9:16",
-            "4:5": "4:5"
-        }
-
-        gemini_aspect = aspect_ratio_map.get(aspect_ratio, "1:1")
-
-        return self._generate_with_retry(prompt, gemini_aspect, max_retries)
+        return self._generate_with_retry(prompt, aspect_ratio, max_retries)
 
     def edit_background_vertical(
         self,
@@ -77,9 +73,6 @@ class ImageClient:
         """
         Edit background image to vertical format using Gemini
 
-        Note: Gemini doesn't have direct image editing, so we regenerate
-        with the same style description but different aspect ratio
-
         Args:
             image_path: Path to source image (used for reference)
             prompt: Generation prompt with style description
@@ -87,11 +80,11 @@ class ImageClient:
             max_retries: Maximum number of retries on failure
 
         Returns:
-            URL or base64 data of generated vertical image
+            Path to generated vertical image
         """
-        logger.info(f"Generating vertical background with Gemini: {aspect_ratio}")
+        logger.info(f"Generating vertical background with {self.model}: {aspect_ratio}")
 
-        # Since Gemini doesn't have image editing, regenerate with vertical aspect
+        # Regenerate with vertical aspect ratio
         vertical_prompt = f"{prompt}. Vertical composition optimized for {aspect_ratio} aspect ratio."
 
         return self.generate_background(vertical_prompt, aspect_ratio, max_retries)
@@ -111,78 +104,58 @@ class ImageClient:
             max_retries: Maximum retries
 
         Returns:
-            Image data (URL or base64)
+            Path to generated image file
         """
-        try:
-            # TEMPORARY: Gemini image generation API is not yet stable
-            # Use placeholder image for now
-            logger.warning("Using placeholder image - Gemini image generation API not yet supported")
+        last_error = None
 
-            # Create a simple colored placeholder
-            temp_path = self._create_placeholder_image(prompt, aspect_ratio)
-            logger.info(f"Placeholder image created: {temp_path}")
-            return temp_path
+        for attempt in range(max_retries + 1):
+            try:
+                logger.info(f"Image generation attempt {attempt + 1}/{max_retries + 1}")
 
-        except Exception as e:
-            logger.error(f"Placeholder image generation failed: {str(e)}")
-            raise Exception(f"Image generation failed: {str(e)}")
+                # Call Gemini API with new SDK
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_modalities=["IMAGE"],
+                        image_config=types.ImageConfig(
+                            aspect_ratio=aspect_ratio
+                        )
+                    )
+                )
+
+                # Extract and save image
+                for part in response.parts:
+                    if part.inline_data:
+                        image_data = part.inline_data.data
+                        temp_path = self._save_temp_image(image_data)
+                        logger.info(f"Image generated successfully: {temp_path}")
+                        return temp_path
+
+                raise Exception("No image data in response")
+
+            except Exception as e:
+                last_error = e
+                logger.warning(f"Attempt {attempt + 1} failed: {str(e)}")
+                if attempt < max_retries:
+                    logger.info("Retrying...")
+                    continue
+
+        # All retries failed
+        logger.error(f"Image generation failed after {max_retries + 1} attempts: {last_error}")
+        raise Exception(f"Image generation failed: {str(last_error)}")
 
     def _save_temp_image(self, image_data: bytes) -> str:
         """Save image data to temporary file and return path"""
-        import tempfile
-        from pathlib import Path
-
-        # Create temp file
+        # Create temp directory
         temp_dir = Path(tempfile.gettempdir()) / "lp_banner_bg"
         temp_dir.mkdir(exist_ok=True)
 
-        import uuid
+        # Generate unique filename
         temp_file = temp_dir / f"{uuid.uuid4()}.png"
 
         # Write image data
         temp_file.write_bytes(image_data)
-
-        return str(temp_file)
-
-    def _create_placeholder_image(self, prompt: str, aspect_ratio: str) -> str:
-        """Create a colored placeholder image"""
-        from PIL import Image, ImageDraw
-        import tempfile
-        from pathlib import Path
-        import uuid
-        import hashlib
-
-        # Determine dimensions based on aspect ratio
-        aspect_map = {
-            "1:1": (1080, 1080),
-            "9:16": (1080, 1920),
-            "4:5": (1080, 1350)
-        }
-        width, height = aspect_map.get(aspect_ratio, (1080, 1080))
-
-        # Generate color from prompt hash
-        hash_value = int(hashlib.md5(prompt.encode()).hexdigest()[:6], 16)
-        r = (hash_value >> 16) & 0xFF
-        g = (hash_value >> 8) & 0xFF
-        b = hash_value & 0xFF
-
-        # Create gradient background
-        image = Image.new('RGB', (width, height))
-        draw = ImageDraw.Draw(image)
-
-        # Draw gradient
-        for y in range(height):
-            ratio = y / height
-            current_r = int(r * (1 - ratio * 0.3))
-            current_g = int(g * (1 - ratio * 0.3))
-            current_b = int(b * (1 - ratio * 0.3))
-            draw.line([(0, y), (width, y)], fill=(current_r, current_g, current_b))
-
-        # Save to temp file
-        temp_dir = Path(tempfile.gettempdir()) / "lp_banner_bg"
-        temp_dir.mkdir(exist_ok=True)
-        temp_file = temp_dir / f"{uuid.uuid4()}.png"
-        image.save(temp_file, 'PNG')
 
         return str(temp_file)
 
