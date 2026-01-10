@@ -18,13 +18,13 @@ logger = logging.getLogger(__name__)
 class TextAI:
     """Handles text generation and validation using Google Gemini"""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-2.5-flash"):
+    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-2.5-pro"):
         """
         Initialize TextAI
 
         Args:
             api_key: Google API key (if None, loads from env)
-            model: Gemini model to use (default: gemini-2.5-flash)
+            model: Gemini model to use (default: gemini-2.5-pro, most powerful stable model)
         """
         self.api_key = api_key or get_required_env("GEMINI_API_KEY")
         self.client = genai.Client(api_key=self.api_key)

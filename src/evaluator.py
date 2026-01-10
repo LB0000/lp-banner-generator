@@ -60,7 +60,7 @@ class BannerEvaluator:
             raise ImportError("google-genai not installed")
 
         self.api_key = api_key or get_required_env("GEMINI_API_KEY")
-        self.model = model or "gemini-2.5-flash"
+        self.model = model or "gemini-2.5-pro"
 
         self.client = genai.Client(api_key=self.api_key)
 
