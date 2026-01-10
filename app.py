@@ -498,11 +498,16 @@ def generate_banners_workflow(
             progress_bar.progress(40 + int((i / len(specs)) * 45))
 
             # Generate complete banner with text integrated
+            # Note: bg_prompt contains the design_hint (created from concept.design_hint)
+            # Extract original design_hint by removing quality keywords added by create_background_prompt
+            design_hint = spec.bg_prompt.split(". high quality")[0] if ". high quality" in spec.bg_prompt else spec.bg_prompt
+            design_hint = design_hint.split(". IMPORTANT:")[0] if ". IMPORTANT:" in design_hint else design_hint
+
             banner_path = image_client.generate_banner(
                 headline=spec.headline,
                 subcopy=spec.subcopy,
                 cta=spec.cta,
-                design_hint=spec.concept.design_hint if spec.concept else spec.bg_prompt,
+                design_hint=design_hint,
                 aspect_ratio="1:1"
             )
 
@@ -525,17 +530,18 @@ def generate_banners_workflow(
             spec.output_path = str(output_path)
 
         # Step 5: (Rendering step removed - banners already complete)
+        progress_bar.progress(85)
 
         # Step 6: Evaluate banners (optional)
         if st.session_state.get('enable_evaluation', True):
             status_text.text("バナーを評価中...")
-            progress_bar.progress(85)
+            progress_bar.progress(90)
 
             evaluator = BannerEvaluator()
 
             for i, spec in enumerate(specs):
                 status_text.text(f"評価中 {i+1}/{len(specs)}...")
-                progress_bar.progress(85 + int((i / len(specs)) * 10))
+                progress_bar.progress(90 + int((i / len(specs)) * 5))
 
                 if spec.output_path:
                     scores = evaluator.evaluate(spec, Path(spec.output_path))
