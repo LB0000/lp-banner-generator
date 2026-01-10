@@ -125,13 +125,35 @@ class ImageClient:
                 )
 
                 # Extract and save image
+                logger.debug(f"Response finish_reason: {response.candidates[0].finish_reason if response.candidates else 'N/A'}")
+
                 for part in response.parts:
                     if part.inline_data:
-                        image_data = part.inline_data.data
-                        temp_path = self._save_temp_image(image_data)
-                        logger.info(f"Image generated successfully: {temp_path}")
-                        return temp_path
+                        # Use as_image() method (recommended by official docs)
+                        try:
+                            generated_image = part.as_image()
+                            # Convert PIL Image to bytes
+                            import io
+                            img_bytes = io.BytesIO()
+                            generated_image.save(img_bytes, format='PNG')
+                            image_data = img_bytes.getvalue()
 
+                            temp_path = self._save_temp_image(image_data)
+                            logger.info(f"Image generated successfully: {temp_path}")
+                            return temp_path
+                        except Exception as img_error:
+                            logger.warning(f"Failed to use as_image(), falling back to inline_data.data: {img_error}")
+                            # Fallback to direct data access
+                            image_data = part.inline_data.data
+                            temp_path = self._save_temp_image(image_data)
+                            logger.info(f"Image generated successfully (fallback): {temp_path}")
+                            return temp_path
+
+                # Log detailed error information
+                logger.error(f"No image data in response. Response: {response}")
+                if response.candidates:
+                    logger.error(f"Finish reason: {response.candidates[0].finish_reason}")
+                    logger.error(f"Safety ratings: {response.candidates[0].safety_ratings}")
                 raise Exception("No image data in response")
 
             except Exception as e:
