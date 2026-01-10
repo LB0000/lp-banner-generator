@@ -3,7 +3,6 @@ Gemini image generation client (Nano Banana / Nano Banana Pro)
 """
 
 import logging
-import time
 from typing import Optional
 import google.generativeai as genai
 
@@ -114,47 +113,19 @@ class ImageClient:
         Returns:
             Image data (URL or base64)
         """
-        last_error = None
+        try:
+            # TEMPORARY: Gemini image generation API is not yet stable
+            # Use placeholder image for now
+            logger.warning("Using placeholder image - Gemini image generation API not yet supported")
 
-        for attempt in range(max_retries + 1):
-            try:
-                logger.info(f"Generating image (attempt {attempt + 1}/{max_retries + 1})")
+            # Create a simple colored placeholder
+            temp_path = self._create_placeholder_image(prompt, aspect_ratio)
+            logger.info(f"Placeholder image created: {temp_path}")
+            return temp_path
 
-                # Generate image using Gemini
-                response = self.model.generate_content(
-                    prompt,
-                    generation_config=genai.GenerationConfig(
-                        response_modalities=["image"],
-                        aspect_ratio=aspect_ratio
-                    )
-                )
-
-                # Extract image data
-                if response.parts:
-                    for part in response.parts:
-                        if hasattr(part, 'inline_data'):
-                            # Return base64 data
-                            import base64
-                            image_data = part.inline_data.data
-                            # Save to temp file and return path
-                            temp_path = self._save_temp_image(image_data)
-                            logger.info(f"Image generated successfully: {temp_path}")
-                            return temp_path
-
-                raise Exception("No image data in response")
-
-            except Exception as e:
-                last_error = e
-                logger.error(f"Image generation failed (attempt {attempt + 1}): {str(e)}")
-
-                if attempt < max_retries:
-                    wait_time = 2 ** attempt
-                    logger.info(f"Retrying in {wait_time} seconds...")
-                    time.sleep(wait_time)
-
-        error_msg = f"Image generation failed after {max_retries + 1} attempts: {str(last_error)}"
-        logger.error(error_msg)
-        raise Exception(error_msg)
+        except Exception as e:
+            logger.error(f"Placeholder image generation failed: {str(e)}")
+            raise Exception(f"Image generation failed: {str(e)}")
 
     def _save_temp_image(self, image_data: bytes) -> str:
         """Save image data to temporary file and return path"""
@@ -170,6 +141,48 @@ class ImageClient:
 
         # Write image data
         temp_file.write_bytes(image_data)
+
+        return str(temp_file)
+
+    def _create_placeholder_image(self, prompt: str, aspect_ratio: str) -> str:
+        """Create a colored placeholder image"""
+        from PIL import Image, ImageDraw
+        import tempfile
+        from pathlib import Path
+        import uuid
+        import hashlib
+
+        # Determine dimensions based on aspect ratio
+        aspect_map = {
+            "1:1": (1080, 1080),
+            "9:16": (1080, 1920),
+            "4:5": (1080, 1350)
+        }
+        width, height = aspect_map.get(aspect_ratio, (1080, 1080))
+
+        # Generate color from prompt hash
+        hash_value = int(hashlib.md5(prompt.encode()).hexdigest()[:6], 16)
+        r = (hash_value >> 16) & 0xFF
+        g = (hash_value >> 8) & 0xFF
+        b = hash_value & 0xFF
+
+        # Create gradient background
+        image = Image.new('RGB', (width, height))
+        draw = ImageDraw.Draw(image)
+
+        # Draw gradient
+        for y in range(height):
+            ratio = y / height
+            current_r = int(r * (1 - ratio * 0.3))
+            current_g = int(g * (1 - ratio * 0.3))
+            current_b = int(b * (1 - ratio * 0.3))
+            draw.line([(0, y), (width, y)], fill=(current_r, current_g, current_b))
+
+        # Save to temp file
+        temp_dir = Path(tempfile.gettempdir()) / "lp_banner_bg"
+        temp_dir.mkdir(exist_ok=True)
+        temp_file = temp_dir / f"{uuid.uuid4()}.png"
+        image.save(temp_file, 'PNG')
 
         return str(temp_file)
 
