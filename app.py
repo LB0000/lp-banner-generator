@@ -18,7 +18,7 @@ from src.schema import BannerSpec, RunMetadata
 from src.scraper import scrape_lp
 from src.text_ai import TextAI
 from src.banner_specs import generate_banner_specs, generate_vertical_specs, save_banner_spec
-from src.image_client import ImageClient, create_vertical_expansion_prompt
+from src.image_client import ImageClient, create_vertical_expansion_prompt, select_reference_image
 from src.renderer import render_banner
 from src.evaluator import BannerEvaluator
 from src.storage import get_storage_manager
@@ -487,29 +487,52 @@ def generate_banners_workflow(
         specs = specs[:1]
         logger.info(f"TESTING MODE: Limited to {len(specs)} banner(s)")
 
-        # Step 4: Generate complete banners (integrated approach)
+        # Step 4: Generate complete banners (reference-based approach)
         status_text.text(f"完成バナーを生成中（{len(specs)}枚）...")
         progress_bar.progress(40)
 
         image_client = ImageClient()
 
         for i, spec in enumerate(specs):
-            status_text.text(f"バナーを生成中 {i+1}/{len(specs)}... (Nano Banana Pro)")
+            status_text.text(f"バナーを生成中 {i+1}/{len(specs)}... (Nano Banana Pro - Reference-based)")
             progress_bar.progress(40 + int((i / len(specs)) * 45))
 
-            # Generate complete banner with text integrated
-            # Note: bg_prompt contains the design_hint (created from concept.design_hint)
-            # Extract original design_hint by removing quality keywords added by create_background_prompt
-            design_hint = spec.bg_prompt.split(". high quality")[0] if ". high quality" in spec.bg_prompt else spec.bg_prompt
-            design_hint = design_hint.split(". IMPORTANT:")[0] if ". IMPORTANT:" in design_hint else design_hint
+            # Select reference image based on industry
+            industry = lp_data.industry or "Other"
+            try:
+                reference_path = select_reference_image(industry)
+                logger.info(f"Using reference: {reference_path} for industry: {industry}")
+            except FileNotFoundError as e:
+                logger.warning(f"No reference image found: {e}, using default fallback")
+                # Create a simple placeholder reference if needed
+                reference_path = None
 
-            banner_path = image_client.generate_banner(
-                headline=spec.headline,
-                subcopy=spec.subcopy,
-                cta=spec.cta,
-                design_hint=design_hint,
-                aspect_ratio="1:1"
-            )
+            # Get brand colors from vision analysis
+            brand_colors = lp_data.brand_colors if hasattr(lp_data, 'brand_colors') else []
+
+            # Generate complete banner using reference image
+            if reference_path:
+                banner_path = image_client.generate_banner_from_reference(
+                    reference_image_path=reference_path,
+                    headline=spec.headline,
+                    subcopy=spec.subcopy,
+                    cta=spec.cta,
+                    brand_colors=brand_colors,
+                    aspect_ratio="1:1"
+                )
+            else:
+                # Fallback to integrated generation without reference
+                logger.warning("Reference path not available, falling back to integrated generation")
+                design_hint = spec.bg_prompt.split(". high quality")[0] if ". high quality" in spec.bg_prompt else spec.bg_prompt
+                design_hint = design_hint.split(". IMPORTANT:")[0] if ". IMPORTANT:" in design_hint else design_hint
+
+                banner_path = image_client.generate_banner(
+                    headline=spec.headline,
+                    subcopy=spec.subcopy,
+                    cta=spec.cta,
+                    design_hint=design_hint,
+                    aspect_ratio="1:1"
+                )
 
             # Copy banner to output directory
             run_dir = get_run_dir(spec.run_id)
