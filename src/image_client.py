@@ -114,14 +114,22 @@ class ImageClient:
             try:
                 logger.info(f"Image generation attempt {attempt + 1}/{max_retries + 1}")
 
+                # DEBUG: Log the actual prompt being sent
+                logger.info(f"MODEL: {self.model}")
+                logger.info(f"PROMPT LENGTH: {len(prompt)} chars")
+                logger.info(f"PROMPT PREVIEW: {prompt[:200]}...")
+                logger.info(f"ASPECT_RATIO: {aspect_ratio}, IMAGE_SIZE: 2K")
+
                 # Call Gemini API with new SDK
-                # CRITICAL: Must specify response_modalities=['IMAGE'] for image generation
+                # CRITICAL: Must include BOTH 'TEXT' and 'IMAGE' in response_modalities
+                # TEXT enables Nano Banana Pro's advanced reasoning ("Thinking") for better quality
                 # Use 2K resolution for balance between quality and speed
                 response = self.client.models.generate_content(
                     model=self.model,
                     contents=prompt,
                     config=types.GenerateContentConfig(
-                        response_modalities=['IMAGE'],  # REQUIRED for image generation
+                        # CRITICAL: Must include BOTH TEXT and IMAGE for Nano Banana Pro reasoning
+                        response_modalities=['TEXT', 'IMAGE'],
                         image_config=types.ImageConfig(
                             aspect_ratio=aspect_ratio,
                             image_size="2K"  # Options: "1K", "2K", "4K"
@@ -130,7 +138,13 @@ class ImageClient:
                 )
 
                 # Extract and save image
-                logger.debug(f"Response finish_reason: {response.candidates[0].finish_reason if response.candidates else 'N/A'}")
+                logger.info(f"Response finish_reason: {response.candidates[0].finish_reason if response.candidates else 'N/A'}")
+                logger.info(f"Response has {len(response.parts)} part(s)")
+
+                # Log TEXT part (Nano Banana Pro reasoning)
+                for part in response.parts:
+                    if part.text:
+                        logger.info(f"Nano Banana Pro reasoning (TEXT): {part.text[:300]}...")
 
                 for part in response.parts:
                     if part.inline_data:
@@ -145,6 +159,7 @@ class ImageClient:
 
                             temp_path = self._save_temp_image(image_data)
                             logger.info(f"Image generated successfully: {temp_path}")
+                            logger.info(f"Image size: {generated_image.size}, mode: {generated_image.mode}, bytes: {len(image_data)}")
                             return temp_path
                         except Exception as img_error:
                             logger.warning(f"Failed to use as_image(), falling back to inline_data.data: {img_error}")
@@ -152,6 +167,7 @@ class ImageClient:
                             image_data = part.inline_data.data
                             temp_path = self._save_temp_image(image_data)
                             logger.info(f"Image generated successfully (fallback): {temp_path}")
+                            logger.info(f"Image bytes (fallback): {len(image_data)}")
                             return temp_path
 
                 # Log detailed error information

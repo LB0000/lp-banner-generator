@@ -1,60 +1,54 @@
 # Claude Code タスク: バナー生成システムの包括的診断
 
-## 現状の問題
+## 現在の出力結果
 
-生成されたバナーが「広告バナーとして使用できない」状態：
-- テキストが文字化け（□□□）
-- 背景が単調で広告らしくない
-- 全体的にクオリティが低い
+以下の画像が生成されました。問題点を分析してください：
 
----
+![現在の出力](current_output.jpg)
 
-## 診断手順
+**確認できる状態**:
+- 日本語テキストは表示されている
+- 背景は抽象的なグラデーション
+- CTAボタンがある
 
-### Step 1: システム全体のフローを確認
-```bash
-cat app.py | head -200
-```
-
-### Step 2: バナー合成コードを特定
-```bash
-grep -rn "draw\|ImageDraw\|paste\|composite" src/
-```
-
-### Step 3: テンプレート設定を確認
-```bash
-cat src/banner_specs.py
-```
-
-### Step 4: 画像生成プロンプトを確認
-```bash
-grep -A 20 "generate_background\|generate_content" src/image_client.py
-```
+**改善が必要な点を分析してください**
 
 ---
 
-## 確認すべきファイル
+## 調査すべきポイント
 
-1. **app.py** - メインフロー
-2. **src/banner_specs.py** - テンプレート定義
-3. **src/image_client.py** - 画像生成
-4. **src/text_ai.py** - コンセプト生成
-5. **src/composer.py** - バナー合成（存在する場合）
+### 1. デザイン品質
+- 背景がシンプルすぎないか
+- text_ai.py の design_hint が反映されているか
+- 業界・ターゲットに合った色使いか
+
+### 2. テンプレート
+- src/banner_specs.py のテンプレート設定
+- src/renderer.py のHTML生成
+
+### 3. 画像生成
+- src/image_client.py のプロンプト
+- 生成された背景の多様性
 
 ---
 
-## 修正優先順位
+## システムフロー
 
-1. **フォント**: 日本語フォント（Noto Sans JP）を導入
-2. **合成ロジック**: テキスト描画コードを修正
-3. **画像生成**: プロンプトが正しく渡されているか確認
-4. **テンプレート**: レイアウト設定の検証
+```
+1. scrape_lp() → LPData
+2. TextAI.generate_concepts() → Concepts (with design_hint)
+3. generate_banner_specs() → BannerSpec (with bg_prompt)
+4. ImageClient.generate_background() → 背景画像
+5. render_banner() → 最終バナー PNG
+```
 
 ---
 
 ## 期待する出力
 
-- 日本語テキストが正しく表示される
-- 見出し、サブコピー、CTAが読める
-- 背景がコンセプトごとに異なる
-- 広告バナーとして使用可能なクオリティ
+広告バナーとして使用可能なクオリティ
+
+実際のバナー画像は `runs/` ディレクトリ内にあります。
+```bash
+ls runs/*/banners/
+```
