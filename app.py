@@ -18,7 +18,7 @@ from src.schema import BannerSpec, RunMetadata
 from src.scraper import scrape_lp
 from src.text_ai import TextAI
 from src.banner_specs import generate_banner_specs, generate_vertical_specs, save_banner_spec
-from src.image_client import ImageClient, create_vertical_expansion_prompt, select_reference_image
+from src.image_client import ImageClient, create_vertical_expansion_prompt, select_reference_images
 from src.renderer import render_banner
 from src.evaluator import BannerEvaluator
 from src.storage import get_storage_manager
@@ -493,27 +493,25 @@ def generate_banners_workflow(
 
         image_client = ImageClient()
 
+        # Get brand colors from vision analysis (shared across all banners)
+        brand_colors = lp_data.brand_colors if hasattr(lp_data, 'brand_colors') else []
+
         for i, spec in enumerate(specs):
-            status_text.text(f"バナーを生成中 {i+1}/{len(specs)}... (Nano Banana Pro - Reference-based)")
+            status_text.text(f"バナーを生成中 {i+1}/{len(specs)}... (2段階生成: 分析→生成)")
             progress_bar.progress(40 + int((i / len(specs)) * 45))
 
-            # Select reference image based on industry
-            industry = lp_data.industry or "Other"
+            # Select multiple reference images for better quality
             try:
-                reference_path = select_reference_image(industry)
-                logger.info(f"Using reference: {reference_path} for industry: {industry}")
+                reference_paths = select_reference_images(count=3, aspect_ratio="1:1")
+                logger.info(f"Using {len(reference_paths)} references for 2-stage generation")
             except FileNotFoundError as e:
-                logger.warning(f"No reference image found: {e}, using default fallback")
-                # Create a simple placeholder reference if needed
-                reference_path = None
+                logger.warning(f"No reference images found: {e}, using fallback")
+                reference_paths = []
 
-            # Get brand colors from vision analysis
-            brand_colors = lp_data.brand_colors if hasattr(lp_data, 'brand_colors') else []
-
-            # Generate complete banner using reference image
-            if reference_path:
-                banner_path = image_client.generate_banner_from_reference(
-                    reference_image_path=reference_path,
+            # Generate complete banner using multiple references (2-stage approach)
+            if reference_paths:
+                banner_path = image_client.generate_banner_from_references(
+                    reference_image_paths=reference_paths,
                     headline=spec.headline,
                     subcopy=spec.subcopy,
                     cta=spec.cta,
@@ -522,7 +520,7 @@ def generate_banners_workflow(
                 )
             else:
                 # Fallback to integrated generation without reference
-                logger.warning("Reference path not available, falling back to integrated generation")
+                logger.warning("Reference paths not available, falling back to integrated generation")
                 design_hint = spec.bg_prompt.split(". high quality")[0] if ". high quality" in spec.bg_prompt else spec.bg_prompt
                 design_hint = design_hint.split(". IMPORTANT:")[0] if ". IMPORTANT:" in design_hint else design_hint
 

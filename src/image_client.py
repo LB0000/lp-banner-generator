@@ -139,9 +139,9 @@ IMPORTANT: This is a complete banner design, not just a background. Include ALL 
 
         return self._generate_with_retry(prompt, aspect_ratio, max_retries)
 
-    def generate_banner_from_reference(
+    def generate_banner_from_references(
         self,
-        reference_image_path: str,
+        reference_image_paths: list[str],
         headline: str,
         subcopy: str,
         cta: str,
@@ -150,13 +150,13 @@ IMPORTANT: This is a complete banner design, not just a background. Include ALL 
         max_retries: int = 1
     ) -> str:
         """
-        Generate banner using reference image for layout
+        Generate banner using multiple reference images with 2-stage approach
 
-        Uses Gemini Vision to analyze reference image layout and replicate
-        the design structure while replacing text content and applying brand colors.
+        Stage 1: Analyze multiple references to extract common design patterns
+        Stage 2: Generate banner based on extracted patterns
 
         Args:
-            reference_image_path: Path to reference banner image
+            reference_image_paths: List of paths to reference banner images (2-3 recommended)
             headline: Main headline text (Japanese OK)
             subcopy: Subcopy text (Japanese OK)
             cta: Call-to-action button text (Japanese OK)
@@ -170,59 +170,199 @@ IMPORTANT: This is a complete banner design, not just a background. Include ALL 
         Raises:
             Exception: If generation fails after retries
         """
-        logger.info(f"Generating banner from reference: {reference_image_path}")
+        logger.info(f"Generating banner from {len(reference_image_paths)} references (2-stage approach)")
+        logger.info(f"References: {[Path(p).name for p in reference_image_paths]}")
         logger.info(f"Headline: {headline}")
         logger.info(f"Subcopy: {subcopy}")
         logger.info(f"CTA: {cta}")
         logger.info(f"Brand colors: {brand_colors}")
 
-        # Load reference image
-        if not Path(reference_image_path).exists():
-            raise FileNotFoundError(f"Reference image not found: {reference_image_path}")
+        # Load reference images
+        reference_images = []
+        for path in reference_image_paths:
+            if not Path(path).exists():
+                logger.warning(f"Reference image not found, skipping: {path}")
+                continue
+            try:
+                img = PIL.Image.open(path)
+                reference_images.append(img)
+            except Exception as e:
+                logger.warning(f"Failed to load reference image {path}: {e}")
 
-        reference_image = PIL.Image.open(reference_image_path)
+        if not reference_images:
+            raise FileNotFoundError("No valid reference images found")
 
-        # Create brand color palette string
+        logger.info(f"Loaded {len(reference_images)} reference images")
+
+        # Stage 1: Analyze references to extract design patterns
+        layout_description = self._analyze_reference_layouts(reference_images)
+        logger.info(f"Stage 1 complete - Layout analysis: {layout_description[:200]}...")
+
+        # Stage 2: Generate banner with explicit layout instructions
         color_palette = ", ".join(brand_colors) if brand_colors else "modern professional colors"
 
-        # Create prompt for reference-based generation
-        prompt = f"""Analyze the layout, composition, and design structure of this reference advertising banner, then create a NEW professional advertising banner with the EXACT SAME layout structure but with DIFFERENT content.
+        generation_prompt = f"""Create a professional Japanese advertising banner with the following EXACT specifications:
 
-CRITICAL - TEXT CONTENT TO USE (display exactly as written):
-1. Headline (large, prominent): {headline}
-2. Subcopy (medium, supporting): {subcopy}
-3. CTA Button (bold, action-oriented): {cta}
+=== LAYOUT STRUCTURE (from reference analysis) ===
+{layout_description}
 
-LAYOUT REQUIREMENTS:
-- Replicate the EXACT layout structure from the reference image
-- Maintain the SAME visual hierarchy and text positioning
-- Keep the SAME composition balance and spacing
-- Preserve the SAME CTA button style and position
+=== TEXT CONTENT (CRITICAL - render exactly as written) ===
+【見出し / Headline】: {headline}
+【サブコピー / Subcopy】: {subcopy}
+【CTAボタン / CTA Button】: {cta}
 
-DESIGN CUSTOMIZATION:
-- Apply brand color palette: {color_palette}
-- Use brand colors for background, accents, and CTA button
-- Create harmonious color scheme based on provided palette
-- Maintain high contrast for text readability
+=== COLOR SCHEME ===
+Brand colors: {color_palette}
+- Apply these colors to background, accents, and CTA button
+- Ensure high contrast for text readability
+- Create harmonious color scheme
 
-TEXT RENDERING REQUIREMENTS:
-- Render Japanese text EXACTLY as provided above
-- Use professional Japanese font (Noto Sans JP or similar)
-- Text should be anti-aliased and pixel-perfect
-- NO spelling mistakes or character corruption
-- Maintain same font weights as reference (bold headline, medium subcopy, bold CTA)
+=== TEXT RENDERING (CRITICAL) ===
+- Render ALL Japanese text EXACTLY as provided above
+- Font: Professional Japanese sans-serif (Noto Sans JP, Hiragino, or similar)
+- Headline: Bold, largest size, high contrast
+- Subcopy: Medium weight, readable size
+- CTA: Bold, inside colored button with rounded corners
+- Anti-aliased, pixel-perfect rendering
+- NO character corruption, NO spelling changes
 
-QUALITY REQUIREMENTS:
-- Professional commercial advertising quality matching reference
-- High visual impact and polish
-- {aspect_ratio} aspect ratio, 2K resolution
-- No watermarks, no template artifacts
+=== OUTPUT REQUIREMENTS ===
+- Aspect ratio: {aspect_ratio}
+- Resolution: 2K (high quality)
+- Professional advertising quality
+- Clean, modern design
+- No watermarks or artifacts
 
-IMPORTANT: Create a COMPLETE NEW BANNER with the reference layout but NEW text and colors. Do NOT copy the reference text."""
+Generate the banner image now."""
 
-        logger.info(f"Reference-based banner prompt length: {len(prompt)} chars")
+        logger.info(f"Stage 2 - Generation prompt length: {len(generation_prompt)} chars")
 
-        return self._generate_with_reference(prompt, reference_image, aspect_ratio, max_retries)
+        return self._generate_with_retry(generation_prompt, aspect_ratio, max_retries)
+
+    def _analyze_reference_layouts(self, reference_images: list[PIL.Image.Image]) -> str:
+        """
+        Stage 1: Analyze multiple reference images to extract common design patterns
+
+        Args:
+            reference_images: List of PIL Images to analyze
+
+        Returns:
+            Detailed layout description string
+        """
+        logger.info(f"Analyzing {len(reference_images)} reference images for layout patterns...")
+
+        # Build analysis prompt with all reference images
+        analysis_prompt = """Analyze these advertising banner reference images and extract the COMMON design patterns.
+
+For each of the following aspects, describe the BEST practices you observe:
+
+1. LAYOUT STRUCTURE:
+   - Text positioning (where is headline, subcopy, CTA?)
+   - Visual hierarchy (size relationships, spacing)
+   - Composition balance (centered, left-aligned, asymmetric?)
+
+2. TYPOGRAPHY:
+   - Headline style (size, weight, alignment)
+   - Subcopy style (size, weight, line spacing)
+   - CTA button style (shape, size, text style)
+
+3. VISUAL ELEMENTS:
+   - Background treatment (solid, gradient, image, pattern?)
+   - Color usage patterns
+   - Decorative elements (icons, shapes, lines?)
+
+4. SPACING & MARGINS:
+   - Padding around edges
+   - Space between text elements
+   - CTA button margins
+
+Provide a CONCRETE, ACTIONABLE layout specification that can be used to generate a new banner.
+Be specific with positions (top/center/bottom, percentages if possible).
+Focus on the COMMON patterns across all references."""
+
+        try:
+            # Call Gemini Vision API for analysis
+            contents = [analysis_prompt] + reference_images
+
+            response = self.client.models.generate_content(
+                model="gemini-2.5-pro",  # Use text model for analysis
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    response_modalities=['TEXT'],
+                    temperature=0.3  # Lower temperature for consistent analysis
+                )
+            )
+
+            if response.text:
+                logger.info("Layout analysis completed successfully")
+                return response.text
+            else:
+                logger.warning("No text in analysis response, using default layout")
+                return self._get_default_layout_description()
+
+        except Exception as e:
+            logger.error(f"Layout analysis failed: {e}, using default layout")
+            return self._get_default_layout_description()
+
+    def _get_default_layout_description(self) -> str:
+        """Return default layout description when analysis fails"""
+        return """LAYOUT STRUCTURE:
+- Headline: Top-center, 20% from top edge, bold large text
+- Subcopy: Center, below headline with 5% gap, medium weight
+- CTA Button: Bottom-center, 15% from bottom edge, pill-shaped with bold text
+
+TYPOGRAPHY:
+- Headline: 48-64px equivalent, bold/black weight, centered
+- Subcopy: 24-32px equivalent, regular/medium weight, centered, max 2 lines
+- CTA: 20-28px equivalent, bold, white text on colored button
+
+VISUAL ELEMENTS:
+- Background: Gradient or solid color with subtle texture
+- CTA Button: Rounded rectangle (pill shape), gradient fill, subtle shadow
+
+SPACING:
+- Edge padding: 8-10% on all sides
+- Headline to subcopy gap: 5%
+- Subcopy to CTA gap: 8%
+- CTA internal padding: 15px vertical, 40px horizontal"""
+
+    def generate_banner_from_reference(
+        self,
+        reference_image_path: str,
+        headline: str,
+        subcopy: str,
+        cta: str,
+        brand_colors: list[str],
+        aspect_ratio: str = "1:1",
+        max_retries: int = 1
+    ) -> str:
+        """
+        Generate banner using single reference image (legacy method)
+
+        For better results, use generate_banner_from_references() with multiple references.
+
+        Args:
+            reference_image_path: Path to reference banner image
+            headline: Main headline text (Japanese OK)
+            subcopy: Subcopy text (Japanese OK)
+            cta: Call-to-action button text (Japanese OK)
+            brand_colors: List of brand colors (hex codes like ["#FF6B6B", "#4ECDC4"])
+            aspect_ratio: Aspect ratio (1:1, 4:5, 9:16)
+            max_retries: Maximum number of retries on failure
+
+        Returns:
+            Path to generated banner image file
+        """
+        # Delegate to multi-reference method with single image
+        return self.generate_banner_from_references(
+            reference_image_paths=[reference_image_path],
+            headline=headline,
+            subcopy=subcopy,
+            cta=cta,
+            brand_colors=brand_colors,
+            aspect_ratio=aspect_ratio,
+            max_retries=max_retries
+        )
 
     def _generate_with_reference(
         self,
@@ -589,37 +729,122 @@ def create_vertical_expansion_prompt(original_prompt: str, aspect_ratio: str) ->
     return create_background_prompt(vertical_prompt, ensure_no_text=True, aspect_ratio=aspect_ratio)
 
 
-def select_reference_image(industry: str = None) -> str:
+def select_reference_images(
+    count: int = 3,
+    aspect_ratio: str = "1:1",
+    min_size: int = 400
+) -> list[str]:
     """
-    Select a random reference image from the creative directory
+    Select multiple reference images with smart filtering
+
+    Filters images based on:
+    - Aspect ratio compatibility (square-ish for 1:1, vertical for 9:16, etc.)
+    - Minimum size threshold
+    - Excludes non-image files
 
     Args:
-        industry: Industry category (currently unused, reserved for future use)
+        count: Number of reference images to select (default: 3)
+        aspect_ratio: Target aspect ratio for filtering (1:1, 4:5, 9:16)
+        min_size: Minimum dimension in pixels (default: 400)
 
     Returns:
-        Path to selected reference image
+        List of paths to selected reference images
     """
-    # Get reference directory path - use creative directory
     project_root = Path(__file__).parent.parent
     ref_dir = project_root / "assets" / "references" / "creative"
 
     if not ref_dir.exists():
         raise FileNotFoundError(f"Reference directory not found: {ref_dir}")
 
-    # Get all image files (PNG, JPEG, JPG)
-    ref_files = []
+    # Get all image files
+    all_files = []
     for ext in ["*.png", "*.PNG", "*.jpg", "*.JPG", "*.jpeg", "*.JPEG"]:
-        ref_files.extend(ref_dir.glob(ext))
+        all_files.extend(ref_dir.glob(ext))
 
-    # Exclude video files
-    ref_files = [f for f in ref_files if not f.suffix.lower() in ['.mp4', '.mov', '.avi']]
+    # Filter by size and aspect ratio
+    valid_files = []
+    target_ratio = _parse_aspect_ratio(aspect_ratio)
 
-    if not ref_files:
-        raise FileNotFoundError(f"No reference images found in {ref_dir}")
+    for file_path in all_files:
+        try:
+            with PIL.Image.open(file_path) as img:
+                width, height = img.size
 
-    # Select random reference
-    selected = random.choice(ref_files)
-    logger.info(f"Selected reference image: {selected.name} from creative directory ({len(ref_files)} available)")
+                # Check minimum size
+                if width < min_size or height < min_size:
+                    continue
 
-    return str(selected)
+                # Check aspect ratio compatibility
+                img_ratio = width / height
+
+                if target_ratio == 1.0:  # Square (1:1)
+                    # Accept images with ratio between 0.7 and 1.4 (somewhat square)
+                    if 0.7 <= img_ratio <= 1.4:
+                        valid_files.append((file_path, abs(img_ratio - 1.0)))
+                elif target_ratio < 1.0:  # Vertical (9:16, 4:5)
+                    # Accept vertical images
+                    if img_ratio < 1.0:
+                        valid_files.append((file_path, abs(img_ratio - target_ratio)))
+                else:  # Horizontal (16:9)
+                    # Accept horizontal images
+                    if img_ratio > 1.0:
+                        valid_files.append((file_path, abs(img_ratio - target_ratio)))
+
+        except Exception as e:
+            logger.debug(f"Could not process {file_path}: {e}")
+            continue
+
+    if not valid_files:
+        logger.warning(f"No valid images found for {aspect_ratio}, using all images")
+        # Fallback: use all images without filtering
+        valid_files = [(f, 0) for f in all_files[:20]]
+
+    # Sort by aspect ratio similarity and select
+    valid_files.sort(key=lambda x: x[1])
+
+    # Select 'count' images, prioritizing best aspect ratio matches
+    # But also add some randomness to avoid always picking the same ones
+    if len(valid_files) > count * 2:
+        # Take best matches and randomly sample from them
+        best_matches = valid_files[:count * 3]
+        selected = random.sample(best_matches, min(count, len(best_matches)))
+    else:
+        selected = valid_files[:count]
+
+    selected_paths = [str(f[0]) for f in selected]
+
+    logger.info(f"Selected {len(selected_paths)} reference images for {aspect_ratio} "
+                f"(filtered from {len(all_files)} total, {len(valid_files)} valid)")
+    for path in selected_paths:
+        logger.info(f"  - {Path(path).name}")
+
+    return selected_paths
+
+
+def select_reference_image(industry: str = None) -> str:
+    """
+    Select a single random reference image (legacy function)
+
+    For better results, use select_reference_images() with count=3.
+
+    Args:
+        industry: Industry category (currently unused)
+
+    Returns:
+        Path to selected reference image
+    """
+    images = select_reference_images(count=1, aspect_ratio="1:1")
+    return images[0] if images else None
+
+
+def _parse_aspect_ratio(aspect_ratio: str) -> float:
+    """Parse aspect ratio string to float value"""
+    aspect_ratio = aspect_ratio.lower().replace("x", ":")
+    if ":" in aspect_ratio:
+        parts = aspect_ratio.split(":")
+        try:
+            return float(parts[0]) / float(parts[1])
+        except (ValueError, ZeroDivisionError):
+            return 1.0
+    return 1.0
 
