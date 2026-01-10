@@ -5,9 +5,9 @@ LP URLから広告バナーを自動生成するツール。LPの内容を解析
 ## 特徴
 
 - **自動LP解析**: Playwrightでページを取得し、タイトル・見出し・CTA候補を自動抽出
-- **AIコピー生成**: Gemini 2.0 Flashで訴求角度の異なるコンセプトを生成・評価
+- **AIコピー生成**: Gemini 2.5 Flashで訴求角度の異なるコンセプトを生成・評価
 - **誤字対策**: コピー生成後に校正を実施し、文字量超過時は自動短縮
-- **デザイン重視**: Gemini Nano Banana Proで高品質な背景を生成し、テキストはシステム側で確定描画
+- **デザイン重視**: Gemini 2.5 Flash Image (Nano Banana)で高品質な背景を生成し、テキストはシステム側で確定描画
 - **10種テンプレート**: 見出し強調、CTA強調、シンプルなど多様なデザインパターン
 - **縦長展開**: 1:1で作成したバナーを9:16と4:5に自動展開（選択可能）
 - **自動評価**: 生成したバナーをクリック誘導力・視覚的インパクト・メッセージ伝達力で評価
@@ -27,9 +27,9 @@ LP URLから広告バナーを自動生成するツール。LPの内容を解析
 
 - **UI**: Streamlit
 - **LP取得**: Playwright
-- **テキスト生成**: Google Gemini 2.0 Flash
-- **画像生成**: Gemini Nano Banana Pro（ネイティブ画像生成）
-- **画像評価**: Google Gemini Vision
+- **テキスト生成**: Google Gemini 2.5 Flash
+- **画像生成**: Gemini 2.5 Flash Image (Nano Banana)
+- **画像評価**: Gemini 2.5 Flash Vision
 - **保存**: Google Drive & Sheets（オプション）
 
 ### 💡 Gemini完全移行

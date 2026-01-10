@@ -13,10 +13,10 @@ LP Banner GeneratorでGemini APIを使用する方法です。
 - Geminiは日本語に強い
 - より自然なコピー生成が期待できる
 
-### 現在の構成
-- **テキスト生成**: Gemini 2.0 Flash
-- **画像生成**: Gemini Nano Banana Pro（ネイティブ画像生成機能）
-- **画像評価**: Gemini Vision
+### 現在の構成（2026年1月最新）
+- **テキスト生成**: Gemini 2.5 Flash
+- **画像生成**: Gemini 2.5 Flash Image (Nano Banana)
+- **画像評価**: Gemini 2.5 Flash Vision
 
 **すべてGemini APIで完結！** fal.aiなどの外部サービスは不要です。
 
@@ -87,9 +87,9 @@ GEMINI_API_KEY=AIza...
 アプリ起動時のログで確認できます:
 
 ```
-TextAI initialized with model: gemini-2.0-flash
-ImageClient initialized with Gemini Nano Banana
-BannerEvaluator initialized with provider: gemini, model: gemini-2.0-flash-exp
+TextAI initialized with model: gemini-2.5-flash
+ImageClient initialized with gemini-2.5-flash-image
+BannerEvaluator initialized with provider: gemini, model: gemini-2.5-flash
 ```
 
 ## 💰 コスト比較
