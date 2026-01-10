@@ -211,7 +211,8 @@ def generate_screen():
                 )
 
                 if success:
-                    st.success(f"✅ 10枚のバナーを生成しました！")
+                    banner_count = len(st.session_state.get('banners', []))
+                    st.success(f"✅ {banner_count}枚のバナーを生成しました！")
                     st.rerun()
                 else:
                     st.error("バナー生成に失敗しました")
@@ -255,7 +256,8 @@ def generate_screen():
                 st.divider()
 
     if st.session_state.banners:
-        st.header("3. 生成されたバナー (10枚)")
+        banner_count = len(st.session_state.banners)
+        st.header(f"3. 生成されたバナー ({banner_count}枚)")
 
         # Sort options
         sort_by = st.selectbox(
@@ -480,14 +482,18 @@ def generate_banners_workflow(
 
         specs = generate_banner_specs(run_id, concepts)
 
+        # TEMPORARY: Limit to 1 banner for testing (remove this later)
+        specs = specs[:1]
+        logger.info(f"TESTING MODE: Limited to {len(specs)} banner(s)")
+
         # Step 4: Generate backgrounds
-        status_text.text("背景画像を生成中（10枚）...")
+        status_text.text(f"背景画像を生成中（{len(specs)}枚）...")
         progress_bar.progress(40)
 
         image_client = ImageClient()
 
         for i, spec in enumerate(specs):
-            status_text.text(f"背景を生成中 {i+1}/10...")
+            status_text.text(f"背景を生成中 {i+1}/{len(specs)}...")
             progress_bar.progress(40 + int((i / len(specs)) * 30))
 
             bg_path = image_client.generate_background(spec.bg_prompt)
@@ -498,7 +504,7 @@ def generate_banners_workflow(
         progress_bar.progress(70)
 
         for i, spec in enumerate(specs):
-            status_text.text(f"バナーを描画中 {i+1}/10...")
+            status_text.text(f"バナーを描画中 {i+1}/{len(specs)}...")
             progress_bar.progress(70 + int((i / len(specs)) * 15))
 
             render_banner(spec)
@@ -511,7 +517,7 @@ def generate_banners_workflow(
             evaluator = BannerEvaluator()
 
             for i, spec in enumerate(specs):
-                status_text.text(f"評価中 {i+1}/10...")
+                status_text.text(f"評価中 {i+1}/{len(specs)}...")
                 progress_bar.progress(85 + int((i / len(specs)) * 10))
 
                 if spec.output_path:
