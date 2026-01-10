@@ -4,6 +4,8 @@ LP Banner Generator - Streamlit Application
 
 import streamlit as st
 import logging
+import os
+import subprocess
 from pathlib import Path
 from typing import List, Optional
 import traceback
@@ -29,6 +31,24 @@ logger = logging.getLogger(__name__)
 
 # Load environment variables
 load_env()
+
+# Install Playwright browsers on first run (for Streamlit Cloud)
+@st.cache_resource
+def ensure_playwright_installed():
+    """Ensure Playwright browsers are installed"""
+    import sys
+    try:
+        logger.info("Installing Playwright browsers...")
+        subprocess.check_call([sys.executable, "-m", "playwright", "install", "chromium"])
+        logger.info("Playwright chromium installed successfully")
+        return True
+    except Exception as e:
+        logger.error(f"Failed to install Playwright: {e}")
+        st.warning("⚠️ Playwright installation issue - some features may not work correctly")
+        return False
+
+# Install on startup
+ensure_playwright_installed()
 
 # Page config
 st.set_page_config(
