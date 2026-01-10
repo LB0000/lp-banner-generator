@@ -9,9 +9,9 @@ beautifulsoup4>=4.12.0
 lxml>=4.9.0
 
 # AI Services
-# Note: google-genai is very new (released 2026-01-07)
-# Pin specific version for stability in Streamlit Cloud
-google-genai==0.2.1
+# Note: google-genai is the unified SDK for all Google GenAI models
+# Using latest version (released 2026-01-07)
+google-genai>=1.57.0
 
 # Image Processing
 Pillow>=10.0.0

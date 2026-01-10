@@ -115,13 +115,15 @@ class ImageClient:
                 logger.info(f"Image generation attempt {attempt + 1}/{max_retries + 1}")
 
                 # Call Gemini API with new SDK
+                # Note: response_modalities is not needed when image_config is specified
+                # Use 2K resolution for balance between quality and speed
                 response = self.client.models.generate_content(
                     model=self.model,
                     contents=prompt,
                     config=types.GenerateContentConfig(
-                        response_modalities=["IMAGE"],
                         image_config=types.ImageConfig(
-                            aspect_ratio=aspect_ratio
+                            aspect_ratio=aspect_ratio,
+                            image_size="2K"  # Options: "1K", "2K", "4K"
                         )
                     )
                 )
@@ -213,48 +215,146 @@ class ImageClient:
         return results
 
 
+
+
 # Backward compatibility aliases
 FalClient = ImageClient
 
 
-def create_background_prompt(design_hint: str, ensure_no_text: bool = True) -> str:
+def create_background_prompt(design_hint: str, ensure_no_text: bool = True, aspect_ratio: str = "1:1") -> str:
     """
-    Create background generation prompt from design hint
-
+    Create enhanced background generation prompt from design hint
+    
+    Applies prompt engineering best practices:
+    - Quality enhancement keywords
+    - Aspect ratio specific composition
+    - Professional rendering instructions
+    - Negative prompts for unwanted elements
+    
     Args:
-        design_hint: Design direction from concept
+        design_hint: Design direction from concept (from text_ai.py)
         ensure_no_text: Whether to explicitly add "no text" instruction
-
+        aspect_ratio: Aspect ratio for composition optimization (1:1, 4:5, 9:16)
+    
     Returns:
-        Complete background generation prompt
+        Complete enhanced background generation prompt
     """
-    prompt = design_hint
-
+    
+    # Start with base design hint
+    prompt_parts = [design_hint]
+    
+    # Add aspect ratio specific composition guidance
+    composition_guide = _get_composition_guidance(aspect_ratio)
+    if composition_guide:
+        prompt_parts.append(composition_guide)
+    
+    # Add quality enhancement keywords
+    quality_keywords = [
+        "professional commercial photography",
+        "8K resolution",
+        "ultra detailed",
+        "high quality render",
+        "sharp focus"
+    ]
+    prompt_parts.append(", ".join(quality_keywords))
+    
+    # Add rendering technique keywords for depth and realism
+    rendering_keywords = [
+        "volumetric lighting",
+        "ambient occlusion",
+        "depth of field effect",
+        "color grading",
+        "professional color correction"
+    ]
+    prompt_parts.append(", ".join(rendering_keywords))
+    
+    # Add explicit exclusions (negative prompts embedded in instruction)
     if ensure_no_text:
-        prompt += ". Important: No text, no letters, no words, no UI elements, no buttons. Background image only."
+        exclusions = [
+            "IMPORTANT: No text",
+            "no letters",
+            "no words",
+            "no numbers",
+            "no UI elements",
+            "no buttons",
+            "no labels",
+            "no watermarks",
+            "no logos with text",
+            "background image only"
+        ]
+        prompt_parts.append(". " + ", ".join(exclusions))
+    
+    # Additional quality exclusions
+    quality_exclusions = [
+        "no blur",
+        "no noise artifacts",
+        "no pixelation",
+        "no compression artifacts",
+        "no distortion"
+    ]
+    prompt_parts.append(", ".join(quality_exclusions))
+    
+    # Combine all parts
+    final_prompt = ". ".join(prompt_parts)
+    
+    return final_prompt
 
-    return prompt
+
+def _get_composition_guidance(aspect_ratio: str) -> str:
+    """
+    Get composition guidance based on aspect ratio
+    
+    Args:
+        aspect_ratio: Aspect ratio (1:1, 4:5, 9:16)
+    
+    Returns:
+        Composition guidance string
+    """
+    aspect_ratio = aspect_ratio.lower().replace(":", "x")
+    
+    composition_guides = {
+        "1x1": "centered balanced composition, symmetric layout optimized for square format, equal visual weight on all sides, focal point in center",
+        
+        "1:1": "centered balanced composition, symmetric layout optimized for square format, equal visual weight on all sides, focal point in center",
+        
+        "4x5": "portrait composition optimized for 4:5 aspect ratio, vertical emphasis with rule of thirds, top third for headline space (lighter/brighter area), bottom two-thirds for visual interest",
+        
+        "4:5": "portrait composition optimized for 4:5 aspect ratio, vertical emphasis with rule of thirds, top third for headline space (lighter/brighter area), bottom two-thirds for visual interest",
+        
+        "9x16": "vertical storytelling composition for 9:16 aspect ratio, tall dramatic layout, top section bright and clean for text overlay, middle section with main visual elements, bottom section for CTA area, strong vertical flow from top to bottom",
+        
+        "9:16": "vertical storytelling composition for 9:16 aspect ratio, tall dramatic layout, top section bright and clean for text overlay, middle section with main visual elements, bottom section for CTA area, strong vertical flow from top to bottom"
+    }
+    
+    return composition_guides.get(aspect_ratio, composition_guides.get(aspect_ratio.replace("x", ":"), ""))
 
 
 def create_vertical_expansion_prompt(original_prompt: str, aspect_ratio: str) -> str:
     """
     Create prompt for vertical expansion
-
+    
     Args:
         original_prompt: Original background generation prompt
         aspect_ratio: Target aspect ratio (9:16 or 4:5)
-
+    
     Returns:
-        Vertical generation prompt
+        Vertical generation prompt with composition optimization
     """
-    if aspect_ratio == "9:16":
-        direction = "Create a tall vertical composition (9:16 aspect ratio) with the same style and mood. Optimize composition for vertical format."
-    elif aspect_ratio == "4:5":
-        direction = "Create a portrait composition (4:5 aspect ratio) with the same style and mood. Optimize composition for portrait format."
+    # Extract the design_hint portion (before quality keywords)
+    # This is a simplified approach - assumes original_prompt contains design_hint at start
+    parts = original_prompt.split(". professional commercial photography")
+    design_hint = parts[0] if parts else original_prompt
+    
+    if aspect_ratio == "9:16" or aspect_ratio == "9x16":
+        direction = "Create a tall vertical composition (9:16 aspect ratio) with the same style and mood. Optimize composition for vertical format with strong top-to-bottom flow."
+    elif aspect_ratio == "4:5" or aspect_ratio == "4x5":
+        direction = "Create a portrait composition (4:5 aspect ratio) with the same style and mood. Optimize composition for portrait format with vertical emphasis."
     else:
         direction = f"Create a {aspect_ratio} composition with the same style and mood."
+    
+    # Reconstruct with new composition guidance
+    vertical_prompt = f"{direction} Style: {design_hint}"
+    
+    # Re-apply quality enhancements using create_background_prompt
+    return create_background_prompt(vertical_prompt, ensure_no_text=True, aspect_ratio=aspect_ratio)
 
-    # Combine with original style
-    prompt = f"{direction} Style: {original_prompt}"
-
-    return prompt
