@@ -9,7 +9,7 @@ from typing import List, Dict
 
 from .schema import BannerSpec, Concept, LayoutRules, TemplateConfig, SIZES
 from .utils import get_run_dir, ensure_dir
-from .fal_client import create_background_prompt
+from .image_client import create_background_prompt
 
 logger = logging.getLogger(__name__)
 
