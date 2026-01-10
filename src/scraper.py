@@ -22,14 +22,14 @@ class LPScraper:
     def __init__(self, timeout: int = 30000, use_ai_analysis: bool = True):
         """
         Initialize scraper
-        
+
         Args:
             timeout: Page load timeout in milliseconds
             use_ai_analysis: Whether to use AI Vision and Semantic analysis (default: True)
         """
         self.timeout = timeout
         self.use_ai_analysis = use_ai_analysis
-        
+
         # Initialize AI analyzers if enabled
         if self.use_ai_analysis:
             try:
