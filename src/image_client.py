@@ -589,62 +589,37 @@ def create_vertical_expansion_prompt(original_prompt: str, aspect_ratio: str) ->
     return create_background_prompt(vertical_prompt, ensure_no_text=True, aspect_ratio=aspect_ratio)
 
 
-def select_reference_image(industry: str) -> str:
+def select_reference_image(industry: str = None) -> str:
     """
-    Select a random reference image based on industry
+    Select a random reference image from the creative directory
 
     Args:
-        industry: Industry category (e.g., "SaaS", "E-commerce", "Finance")
+        industry: Industry category (currently unused, reserved for future use)
 
     Returns:
         Path to selected reference image
     """
-    # Map industry names to directory names
-    industry_map = {
-        "SaaS": "tech_saas",
-        "Technology": "tech_saas",
-        "Tech": "tech_saas",
-        "E-commerce": "ecommerce",
-        "Ecommerce": "ecommerce",
-        "EC": "ecommerce",
-        "Finance": "finance",
-        "Financial": "finance",
-        "Banking": "finance",
-        "Healthcare": "health",
-        "Health": "health",
-        "Medical": "health",
-        "Luxury": "luxury",
-        "Premium": "luxury",
-        "High-end": "luxury",
-        "Education": "education",
-        "Learning": "education",
-        "Training": "education",
-        "Real Estate": "real_estate",
-        "Property": "real_estate",
-        "Housing": "real_estate",
-    }
-
-    # Get directory name (fallback to default if not found)
-    dir_name = industry_map.get(industry, "default")
-
-    # Get reference directory path
+    # Get reference directory path - use creative directory
     project_root = Path(__file__).parent.parent
-    ref_dir = project_root / "assets" / "references" / dir_name
+    ref_dir = project_root / "assets" / "references" / "creative"
 
-    # If directory doesn't exist or is empty, use default
-    if not ref_dir.exists() or not any(ref_dir.glob("*.png")):
-        logger.warning(f"Reference directory not found or empty: {ref_dir}, using default")
-        ref_dir = project_root / "assets" / "references" / "default"
+    if not ref_dir.exists():
+        raise FileNotFoundError(f"Reference directory not found: {ref_dir}")
 
-    # Get all PNG files in directory
-    ref_files = list(ref_dir.glob("*.png"))
+    # Get all image files (PNG, JPEG, JPG)
+    ref_files = []
+    for ext in ["*.png", "*.PNG", "*.jpg", "*.JPG", "*.jpeg", "*.JPEG"]:
+        ref_files.extend(ref_dir.glob(ext))
+
+    # Exclude video files
+    ref_files = [f for f in ref_files if not f.suffix.lower() in ['.mp4', '.mov', '.avi']]
 
     if not ref_files:
         raise FileNotFoundError(f"No reference images found in {ref_dir}")
 
     # Select random reference
     selected = random.choice(ref_files)
-    logger.info(f"Selected reference image: {selected} (industry: {industry} -> {dir_name})")
+    logger.info(f"Selected reference image: {selected.name} from creative directory ({len(ref_files)} available)")
 
     return str(selected)
 
