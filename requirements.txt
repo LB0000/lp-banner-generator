@@ -10,8 +10,8 @@ lxml>=4.9.0
 
 # AI Services
 # Note: google-genai is the unified SDK for all Google GenAI models
-# Using latest version (released 2026-01-07)
-google-genai>=1.57.0
+# Compatible with Streamlit Cloud
+google-genai>=0.3.0
 
 # Image Processing
 Pillow>=10.0.0
