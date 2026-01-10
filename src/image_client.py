@@ -65,6 +65,78 @@ class ImageClient:
 
         return self._generate_with_retry(prompt, aspect_ratio, max_retries)
 
+    def generate_banner(
+        self,
+        headline: str,
+        subcopy: str,
+        cta: str,
+        design_hint: str,
+        aspect_ratio: str = "1:1",
+        max_retries: int = 1
+    ) -> str:
+        """
+        Generate complete banner with text using Nano Banana Pro
+
+        This method generates a complete advertising banner with text elements
+        integrated into the design, rather than overlaying text on a background.
+
+        Args:
+            headline: Main headline text (Japanese OK)
+            subcopy: Subcopy text (Japanese OK)
+            cta: Call-to-action button text (Japanese OK)
+            design_hint: Design direction in English (colors, layout, style)
+            aspect_ratio: Aspect ratio (1:1, 4:5, 9:16)
+            max_retries: Maximum number of retries on failure
+
+        Returns:
+            Path to generated banner image file
+
+        Raises:
+            Exception: If generation fails after retries
+        """
+        logger.info(f"Generating complete banner with {self.model}: aspect_ratio={aspect_ratio}")
+        logger.info(f"Headline: {headline}")
+        logger.info(f"Subcopy: {subcopy}")
+        logger.info(f"CTA: {cta}")
+
+        # Create comprehensive banner generation prompt
+        prompt = f"""Create a professional advertising banner image with the following specifications:
+
+TEXT CONTENT (CRITICAL - Display exactly as written):
+1. Headline (large, prominent): {headline}
+2. Subcopy (medium, supporting): {subcopy}
+3. CTA Button (bold, action-oriented): {cta}
+
+DESIGN DIRECTION:
+{design_hint}
+
+LAYOUT REQUIREMENTS:
+- Visual hierarchy: Headline (top/center, largest) → Subcopy (middle, medium) → CTA Button (bottom, prominent)
+- Text must be clearly readable with high contrast against background
+- CTA button should have distinct background color (gradient recommended)
+- Professional advertising banner aesthetic
+- Text positioning optimized for {aspect_ratio} aspect ratio
+
+TEXT RENDERING REQUIREMENTS:
+- Render Japanese text EXACTLY as provided above
+- Use professional sans-serif font (NOT Inter, NOT Roboto, NOT Arial)
+- Noto Sans JP or similar high-quality Japanese font
+- Text should be anti-aliased and pixel-perfect
+- NO spelling mistakes or character corruption
+
+QUALITY REQUIREMENTS:
+- Professional commercial advertising quality
+- High contrast and visual impact
+- Text and background elements harmoniously integrated
+- 2K resolution output
+- No watermarks, no template artifacts
+
+IMPORTANT: This is a complete banner design, not just a background. Include ALL text elements as specified above."""
+
+        logger.info(f"Banner prompt length: {len(prompt)} chars")
+
+        return self._generate_with_retry(prompt, aspect_ratio, max_retries)
+
     def edit_background_vertical(
         self,
         image_path: str,

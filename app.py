@@ -6,12 +6,13 @@ import streamlit as st
 import logging
 import os
 import subprocess
+import shutil
 from pathlib import Path
 from typing import List, Optional
 import traceback
 
 from src.utils import (
-    load_env, generate_run_id, validate_url, get_run_dir
+    load_env, generate_run_id, validate_url, get_run_dir, ensure_dir, get_banner_filename
 )
 from src.schema import BannerSpec, RunMetadata
 from src.scraper import scrape_lp
@@ -486,28 +487,44 @@ def generate_banners_workflow(
         specs = specs[:1]
         logger.info(f"TESTING MODE: Limited to {len(specs)} banner(s)")
 
-        # Step 4: Generate backgrounds
-        status_text.text(f"背景画像を生成中（{len(specs)}枚）...")
+        # Step 4: Generate complete banners (integrated approach)
+        status_text.text(f"完成バナーを生成中（{len(specs)}枚）...")
         progress_bar.progress(40)
 
         image_client = ImageClient()
 
         for i, spec in enumerate(specs):
-            status_text.text(f"背景を生成中 {i+1}/{len(specs)}...")
-            progress_bar.progress(40 + int((i / len(specs)) * 30))
+            status_text.text(f"バナーを生成中 {i+1}/{len(specs)}... (Nano Banana Pro)")
+            progress_bar.progress(40 + int((i / len(specs)) * 45))
 
-            bg_path = image_client.generate_background(spec.bg_prompt)
-            spec.bg_image_url = bg_path
+            # Generate complete banner with text integrated
+            banner_path = image_client.generate_banner(
+                headline=spec.headline,
+                subcopy=spec.subcopy,
+                cta=spec.cta,
+                design_hint=spec.concept.design_hint if spec.concept else spec.bg_prompt,
+                aspect_ratio="1:1"
+            )
 
-        # Step 5: Render banners
-        status_text.text("バナーを描画中...")
-        progress_bar.progress(70)
+            # Copy banner to output directory
+            run_dir = get_run_dir(spec.run_id)
+            out_dir = ensure_dir(run_dir / "out")
+            filename = get_banner_filename(
+                spec.concept_id,
+                spec.template_id,
+                spec.width,
+                spec.height
+            )
+            output_path = out_dir / filename
 
-        for i, spec in enumerate(specs):
-            status_text.text(f"バナーを描画中 {i+1}/{len(specs)}...")
-            progress_bar.progress(70 + int((i / len(specs)) * 15))
+            # Copy generated banner to output directory
+            shutil.copy(banner_path, output_path)
 
-            render_banner(spec)
+            # Set paths in spec
+            spec.bg_image_url = banner_path
+            spec.output_path = str(output_path)
+
+        # Step 5: (Rendering step removed - banners already complete)
 
         # Step 6: Evaluate banners (optional)
         if st.session_state.get('enable_evaluation', True):

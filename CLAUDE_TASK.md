@@ -1,54 +1,92 @@
-# Claude Code タスク: バナー生成システムの包括的診断
+# Claude Code タスク: 統合型バナー生成への切り替え
 
-## 現在の出力結果
+## 目的
 
-以下の画像が生成されました。問題点を分析してください：
+現在の「背景生成 → テキストオーバーレイ」方式から、
+**Nano Banana Pro (gemini-2.5-flash-image) で完成バナーを一括生成**する方式に変更する。
+
+---
+
+## 現在の問題
 
 ![現在の出力](current_output.jpg)
 
-**確認できる状態**:
-- 日本語テキストは表示されている
-- 背景は抽象的なグラデーション
-- CTAボタンがある
-
-**改善が必要な点を分析してください**
+- テキストが背景に「乗っているだけ」でフラット
+- デザインとしての統一感がない
+- プロの広告バナーに見えない
 
 ---
 
-## 調査すべきポイント
+## 変更方針
 
-### 1. デザイン品質
-- 背景がシンプルすぎないか
-- text_ai.py の design_hint が反映されているか
-- 業界・ターゲットに合った色使いか
-
-### 2. テンプレート
-- src/banner_specs.py のテンプレート設定
-- src/renderer.py のHTML生成
-
-### 3. 画像生成
-- src/image_client.py のプロンプト
-- 生成された背景の多様性
-
----
-
-## システムフロー
-
+### Before（分離型）
 ```
-1. scrape_lp() → LPData
-2. TextAI.generate_concepts() → Concepts (with design_hint)
-3. generate_banner_specs() → BannerSpec (with bg_prompt)
-4. ImageClient.generate_background() → 背景画像
-5. render_banner() → 最終バナー PNG
+text_ai.py → テキスト生成
+image_client.py → 背景のみ生成
+renderer.py → HTMLでテキスト合成
+```
+
+### After（統合型）
+```
+text_ai.py → バナー全体のプロンプト生成
+image_client.py → 完成バナーを直接生成（テキスト込み）
+renderer.py → 不要（削除または簡略化）
 ```
 
 ---
 
-## 期待する出力
+## 実装手順
 
-広告バナーとして使用可能なクオリティ
+### Step 1: image_client.py の修正
+`generate_banner()` メソッドを追加：
 
-実際のバナー画像は `runs/` ディレクトリ内にあります。
-```bash
-ls runs/*/banners/
+```python
+def generate_banner(
+    self,
+    headline: str,
+    subcopy: str,
+    cta: str,
+    design_hint: str,
+    aspect_ratio: str = "1:1"
+) -> str:
+    """
+    完成バナーを直接生成
+    
+    プロンプト例:
+    "広告バナーを生成してください。
+    見出し: {headline}
+    サブコピー: {subcopy}
+    CTAボタン: {cta}
+    デザイン: {design_hint}
+    
+    要件:
+    - プロフェッショナルな広告デザイン
+    - テキストが背景と調和
+    - 視覚的階層（見出し > サブコピー > CTA）
+    - 日本語テキストを正確に表示"
+    """
 ```
+
+### Step 2: app.py のワークフロー修正
+- `generate_background()` → `generate_banner()` に変更
+- `render_banner()` の呼び出しを削除
+
+### Step 3: テスト
+- 10枚生成して品質確認
+- 日本語が正しく表示されるか確認
+
+---
+
+## 注意点
+
+1. **日本語テキスト**: AIが日本語を正しく生成できない場合は分離型に戻す
+2. **文字数制限**: プロンプトで明示的に指示
+3. **フォールバック**: 失敗時は現在の方式にフォールバック
+
+---
+
+## 期待する成果
+
+- テキストと背景が調和したプロフェッショナルなバナー
+- 処理の簡素化
+- API呼び出し回数の削減
