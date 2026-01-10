@@ -29,10 +29,10 @@ class ImageClient:
         self.api_key = api_key or get_required_env("GEMINI_API_KEY")
         self.client = genai.Client(api_key=self.api_key)
 
-        # Use Nano Banana (gemini-2.5-flash-image) for production
-        # Note: gemini-2.5-flash-image is the stable production model
-        # gemini-3-pro-image-preview is higher quality but preview status
-        self.model = "gemini-2.5-flash-image"
+        # Use Nano Banana Pro (gemini-3-pro-image-preview) for highest quality
+        # Note: This is a preview model but offers superior image generation
+        # Alternative: gemini-2.5-flash-image (stable but lower quality)
+        self.model = "gemini-3-pro-image-preview"
 
         logger.info(f"ImageClient initialized with {self.model}")
 
