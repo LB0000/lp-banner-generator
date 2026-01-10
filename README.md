@@ -27,10 +27,16 @@ LP URLから広告バナーを自動生成するツール。LPの内容を解析
 
 - **UI**: Streamlit
 - **LP取得**: Playwright
-- **テキスト生成**: OpenAI GPT-4o
+- **テキスト生成**: Google Gemini 2.0 Flash or OpenAI GPT-4o（自動選択）
 - **画像生成**: fal.ai Nano Banana Pro
 - **画像編集**: fal.ai Nano Banana Pro Edit
+- **画像評価**: Google Gemini Vision or OpenAI GPT-4o Vision（自動選択）
 - **保存**: Google Drive & Sheets（オプション）
+
+### 💡 Gemini API 推奨
+- **コスト**: OpenAIより25-30%安い
+- **日本語**: より自然なコピー生成
+- **設定方法**: [Gemini設定ガイド](docs/GEMINI_SETUP.md)
 
 ## クイックスタート
 
@@ -67,15 +73,25 @@ cp .env.example .env
 
 `.env`ファイルを編集:
 
+**推奨: Gemini使用（コスト削減）**
 ```env
 # 必須
 FAL_KEY=your_fal_api_key_here
-OPENAI_API_KEY=your_openai_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
 
 # オプション（Google Drive/Sheets保存を使う場合）
 GOOGLE_DRIVE_FOLDER_ID=your_drive_folder_id
 GOOGLE_SHEETS_ID=your_sheets_id
 ```
+
+**または: OpenAI使用**
+```env
+# 必須
+FAL_KEY=your_fal_api_key_here
+OPENAI_API_KEY=your_openai_api_key_here
+```
+
+詳細: [Gemini設定ガイド](docs/GEMINI_SETUP.md)
 
 ### 4. Google Drive/Sheets設定（オプション）
 

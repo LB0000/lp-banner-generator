@@ -1,15 +1,16 @@
 """
 Banner evaluator - scores banners using vision AI
+Supports both OpenAI and Google Gemini Vision
 """
 
 import logging
 import base64
 from typing import Dict, Optional
 from pathlib import Path
-from openai import OpenAI
+import PIL.Image
 
 from .schema import BannerSpec
-from .utils import get_required_env
+from .utils import get_required_env, get_optional_env
 
 logger = logging.getLogger(__name__)
 
@@ -17,16 +18,59 @@ logger = logging.getLogger(__name__)
 class BannerEvaluator:
     """Evaluates banner quality using vision AI"""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4o"):
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+        provider: Optional[str] = None
+    ):
         """
         Initialize evaluator
 
         Args:
-            api_key: OpenAI API key (if None, loads from env)
-            model: Vision-capable model to use
+            api_key: API key (if None, loads from env)
+            model: Vision model to use
+            provider: "gemini" or "openai" (if None, auto-detects)
         """
+        # Auto-detect provider
+        if provider is None:
+            if get_optional_env("GEMINI_API_KEY"):
+                provider = "gemini"
+            elif get_optional_env("OPENAI_API_KEY"):
+                provider = "openai"
+            else:
+                raise ValueError("No API key found. Set GEMINI_API_KEY or OPENAI_API_KEY")
+
+        self.provider = provider.lower()
+
+        if self.provider == "gemini":
+            self._init_gemini(api_key, model)
+        elif self.provider == "openai":
+            self._init_openai(api_key, model)
+        else:
+            raise ValueError(f"Unknown provider: {provider}")
+
+        logger.info(f"BannerEvaluator initialized with provider: {self.provider}, model: {self.model}")
+
+    def _init_gemini(self, api_key: Optional[str], model: Optional[str]):
+        """Initialize Gemini Vision client"""
+        try:
+            import google.generativeai as genai
+        except ImportError:
+            raise ImportError("google-generativeai not installed")
+
+        self.api_key = api_key or get_required_env("GEMINI_API_KEY")
+        self.model = model or "gemini-2.0-flash-exp"
+
+        genai.configure(api_key=self.api_key)
+        self.client = genai.GenerativeModel(self.model)
+
+    def _init_openai(self, api_key: Optional[str], model: Optional[str]):
+        """Initialize OpenAI Vision client"""
+        from openai import OpenAI
+
         self.api_key = api_key or get_required_env("OPENAI_API_KEY")
-        self.model = model
+        self.model = model or "gpt-4o"
         self.client = OpenAI(api_key=self.api_key)
 
     def evaluate(self, spec: BannerSpec, image_path: Path) -> Dict[str, int]:
@@ -45,49 +89,50 @@ class BannerEvaluator:
         if not image_path.exists():
             raise FileNotFoundError(f"Banner image not found: {image_path}")
 
-        # Encode image to base64
-        image_data = self._encode_image(image_path)
-
-        # Create evaluation prompt
         prompt = self._create_evaluation_prompt(spec)
 
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "あなたは広告バナーの効果を評価する専門家です。3つの指標で10点満点で採点してください。"
-                    },
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": prompt
-                            },
-                            {
-                                "type": "image_url",
-                                "image_url": {
-                                    "url": f"data:image/png;base64,{image_data}"
+            if self.provider == "gemini":
+                # Load image for Gemini
+                image = PIL.Image.open(image_path)
+                response = self.client.generate_content([prompt, image])
+                scores = self._parse_scores(response.text)
+            else:  # openai
+                # Encode image to base64
+                image_data = self._encode_image(image_path)
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": "あなたは広告バナーの効果を評価する専門家です。3つの指標で10点満点で採点してください。"
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": prompt
+                                },
+                                {
+                                    "type": "image_url",
+                                    "image_url": {
+                                        "url": f"data:image/png;base64,{image_data}"
+                                    }
                                 }
-                            }
-                        ]
-                    }
-                ],
-                temperature=0.3,
-                max_tokens=500
-            )
-
-            # Parse response
-            scores = self._parse_scores(response.choices[0].message.content)
+                            ]
+                        }
+                    ],
+                    temperature=0.3,
+                    max_tokens=500
+                )
+                scores = self._parse_scores(response.choices[0].message.content)
 
             logger.info(f"Evaluation scores: {scores}")
             return scores
 
         except Exception as e:
             logger.error(f"Error evaluating banner: {e}")
-            # Return default scores on error
             return {
                 "click_score": 5,
                 "visual_score": 5,
@@ -157,7 +202,6 @@ message_score: X点
                 line = line.strip()
 
                 if "click_score" in line.lower():
-                    # Extract number
                     score = self._extract_number(line)
                     if score is not None:
                         scores["click_score"] = score
@@ -185,7 +229,6 @@ message_score: X点
         """Extract number from text"""
         import re
 
-        # Try to find number
         match = re.search(r'(\d+)', text)
         if match:
             return int(match.group(1))

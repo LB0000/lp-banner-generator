@@ -1,31 +1,81 @@
 """
 Text generation AI wrapper for concept generation and copy validation
+Supports both OpenAI and Google Gemini
 """
 
 import json
 import logging
 from typing import List, Dict, Optional
-from openai import OpenAI
+import os
 
 from .schema import LPData, Concept, DEFAULT_TEXT_LIMITS
-from .utils import get_required_env
+from .utils import get_required_env, get_optional_env
 
 logger = logging.getLogger(__name__)
 
 
 class TextAI:
-    """Handles text generation and validation using OpenAI"""
+    """Handles text generation and validation using OpenAI or Gemini"""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4o"):
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+        provider: Optional[str] = None
+    ):
         """
         Initialize TextAI
 
         Args:
-            api_key: OpenAI API key (if None, loads from env)
-            model: OpenAI model to use
+            api_key: API key (if None, loads from env)
+            model: Model name (if None, uses default for provider)
+            provider: "gemini" or "openai" (if None, auto-detects from env)
         """
+        # Auto-detect provider if not specified
+        if provider is None:
+            if get_optional_env("GEMINI_API_KEY"):
+                provider = "gemini"
+            elif get_optional_env("OPENAI_API_KEY"):
+                provider = "openai"
+            else:
+                raise ValueError("No API key found. Set GEMINI_API_KEY or OPENAI_API_KEY")
+
+        self.provider = provider.lower()
+
+        if self.provider == "gemini":
+            self._init_gemini(api_key, model)
+        elif self.provider == "openai":
+            self._init_openai(api_key, model)
+        else:
+            raise ValueError(f"Unknown provider: {provider}. Use 'gemini' or 'openai'")
+
+        logger.info(f"TextAI initialized with provider: {self.provider}, model: {self.model}")
+
+    def _init_gemini(self, api_key: Optional[str], model: Optional[str]):
+        """Initialize Gemini client"""
+        try:
+            import google.generativeai as genai
+        except ImportError:
+            raise ImportError("google-generativeai not installed. Run: pip install google-generativeai")
+
+        self.api_key = api_key or get_required_env("GEMINI_API_KEY")
+        self.model = model or "gemini-2.0-flash-exp"
+
+        genai.configure(api_key=self.api_key)
+        self.client = genai.GenerativeModel(
+            self.model,
+            generation_config={
+                "temperature": 0.8,
+                "response_mime_type": "application/json"
+            }
+        )
+
+    def _init_openai(self, api_key: Optional[str], model: Optional[str]):
+        """Initialize OpenAI client"""
+        from openai import OpenAI
+
         self.api_key = api_key or get_required_env("OPENAI_API_KEY")
-        self.model = model
+        self.model = model or "gpt-4o"
         self.client = OpenAI(api_key=self.api_key)
 
     def generate_concepts(
@@ -109,19 +159,22 @@ class TextAI:
 JSONのみを出力し、説明文は不要です。"""
 
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "あなたは優秀な広告コピーライターです。指示に従ってJSON形式で出力してください。"},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.8,
-                response_format={"type": "json_object"}
-            )
+            if self.provider == "gemini":
+                response = self.client.generate_content(prompt)
+                result = json.loads(response.text)
+            else:  # openai
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "あなたは優秀な広告コピーライターです。指示に従ってJSON形式で出力してください。"},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.8,
+                    response_format={"type": "json_object"}
+                )
+                result = json.loads(response.choices[0].message.content)
 
-            result = json.loads(response.choices[0].message.content)
             concepts = []
-
             for i, concept_data in enumerate(result.get("concepts", [])[:num], 1):
                 concepts.append(Concept(
                     concept_id=i,
@@ -137,7 +190,6 @@ JSONのみを出力し、説明文は不要です。"""
 
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse JSON response: {e}")
-            # Retry once with explicit JSON-only instruction
             return self._retry_json_generation(lp_data, num)
 
         except Exception as e:
@@ -156,19 +208,22 @@ LP情報: {lp_data.title}, {lp_data.description}
 {{"concepts": [{{"angle": "文字列", "target": "文字列", "headline": "文字列", "subcopy": "文字列", "cta": "文字列", "design_hint": "文字列"}}]}}"""
 
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "有効なJSONのみを出力してください。"},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.7,
-                response_format={"type": "json_object"}
-            )
+            if self.provider == "gemini":
+                response = self.client.generate_content(prompt)
+                result = json.loads(response.text)
+            else:  # openai
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "有効なJSONのみを出力してください。"},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.7,
+                    response_format={"type": "json_object"}
+                )
+                result = json.loads(response.choices[0].message.content)
 
-            result = json.loads(response.choices[0].message.content)
             concepts = []
-
             for i, concept_data in enumerate(result.get("concepts", [])[:num], 1):
                 concepts.append(Concept(
                     concept_id=i,
@@ -191,7 +246,6 @@ LP情報: {lp_data.title}, {lp_data.description}
 
         logger.info(f"Evaluating {len(concepts)} concepts")
 
-        # Build evaluation prompt
         concept_texts = []
         for concept in concepts:
             concept_texts.append(
@@ -220,20 +274,23 @@ LP情報: {lp_data.title}, {lp_data.description}
 JSONのみを出力してください。"""
 
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "あなたは広告効果を評価する専門家です。"},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.3,
-                response_format={"type": "json_object"}
-            )
+            if self.provider == "gemini":
+                response = self.client.generate_content(prompt)
+                result = json.loads(response.text)
+            else:  # openai
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "あなたは広告効果を評価する専門家です。"},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.3,
+                    response_format={"type": "json_object"}
+                )
+                result = json.loads(response.choices[0].message.content)
 
-            result = json.loads(response.choices[0].message.content)
             selected_ids = result.get("selected", [])
 
-            # Get selected concepts
             selected = []
             for concept_id in selected_ids[:num_final]:
                 for concept in concepts:
@@ -241,12 +298,10 @@ JSONのみを出力してください。"""
                         selected.append(concept)
                         break
 
-            # Fallback: if selection failed, just take first N
             if len(selected) < num_final:
                 logger.warning(f"Selection incomplete, using first {num_final} concepts")
                 selected = concepts[:num_final]
 
-            # Re-assign concept IDs to be sequential
             for i, concept in enumerate(selected, 1):
                 concept.concept_id = i
 
@@ -254,7 +309,6 @@ JSONのみを出力してください。"""
 
         except Exception as e:
             logger.error(f"Error evaluating concepts: {e}")
-            # Fallback: return first N concepts
             return concepts[:num_final]
 
     def validate_and_fix_copy(self, text: str, field_type: str) -> str:
@@ -270,12 +324,10 @@ JSONのみを出力してください。"""
         """
         max_chars = DEFAULT_TEXT_LIMITS.get(field_type, 50)
 
-        # Check length first
         if len(text) > max_chars:
             logger.info(f"Text exceeds limit ({len(text)} > {max_chars}), shortening")
             text = self._shorten_text(text, max_chars, field_type)
 
-        # Check for typos and formatting issues
         prompt = f"""以下の{field_type}テキストをチェックし、問題があれば修正してください。
 
 チェック項目:
@@ -290,22 +342,23 @@ JSONのみを出力してください。"""
 修正後のテキストのみを出力してください。説明は不要です。"""
 
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "あなたは校正の専門家です。指示に従って修正後のテキストのみを出力してください。"},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.1,
-                max_tokens=200
-            )
+            if self.provider == "gemini":
+                response = self.client.generate_content(prompt)
+                fixed_text = response.text.strip()
+            else:  # openai
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "あなたは校正の専門家です。指示に従って修正後のテキストのみを出力してください。"},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.1,
+                    max_tokens=200
+                )
+                fixed_text = response.choices[0].message.content.strip()
 
-            fixed_text = response.choices[0].message.content.strip()
-
-            # Remove quotes if AI added them
             fixed_text = fixed_text.strip('"\'')
 
-            # Ensure still within limit after fixes
             if len(fixed_text) > max_chars:
                 fixed_text = fixed_text[:max_chars]
 
@@ -313,7 +366,6 @@ JSONのみを出力してください。"""
 
         except Exception as e:
             logger.error(f"Error validating copy: {e}")
-            # Return original (truncated if needed)
             return text[:max_chars]
 
     def _shorten_text(self, text: str, max_chars: int, field_type: str) -> str:
@@ -326,19 +378,23 @@ JSONのみを出力してください。"""
 短縮後のテキストのみを出力してください。"""
 
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "テキストを短縮する専門家です。"},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.3,
-                max_tokens=100
-            )
+            if self.provider == "gemini":
+                response = self.client.generate_content(prompt)
+                shortened = response.text.strip()
+            else:  # openai
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "テキストを短縮する専門家です。"},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.3,
+                    max_tokens=100
+                )
+                shortened = response.choices[0].message.content.strip()
 
-            shortened = response.choices[0].message.content.strip().strip('"\'')
+            shortened = shortened.strip('"\'')
 
-            # Ensure within limit
             if len(shortened) > max_chars:
                 shortened = shortened[:max_chars]
 
