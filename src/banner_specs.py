@@ -284,8 +284,8 @@ def generate_banner_specs(
             layout = template.get_layout("1x1")
             width, height = SIZES["1x1"]
 
-            # Create background prompt
-            bg_prompt = create_background_prompt(concept.design_hint)
+            # Create background prompt with aspect ratio optimization
+            bg_prompt = create_background_prompt(concept.design_hint, aspect_ratio="1:1")
 
             spec = BannerSpec(
                 run_id=run_id,

@@ -217,8 +217,6 @@ class ImageClient:
 
 
 
-# Backward compatibility aliases
-FalClient = ImageClient
 
 
 def create_background_prompt(design_hint: str, ensure_no_text: bool = True, aspect_ratio: str = "1:1") -> str:

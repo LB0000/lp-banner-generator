@@ -7,7 +7,7 @@ LP URLから広告バナーを自動生成するツール。LPの内容を解析
 - **自動LP解析**: Playwrightでページを取得し、タイトル・見出し・CTA候補を自動抽出
 - **AIコピー生成**: Gemini 2.5 Pro（最高性能の安定版モデル）で訴求角度の異なるコンセプトを生成・評価
 - **誤字対策**: コピー生成後に校正を実施し、文字量超過時は自動短縮
-- **デザイン重視**: Gemini 2.5 Flash Image (Nano Banana)で高品質な背景を生成し、テキストはシステム側で確定描画
+- **デザイン重視**: Gemini 3 Pro Image Preview (Nano Banana Pro)で2K解像度の高品質な背景を生成し、テキストはシステム側で確定描画
 - **10種テンプレート**: 見出し強調、CTA強調、シンプルなど多様なデザインパターン
 - **縦長展開**: 1:1で作成したバナーを9:16と4:5に自動展開（選択可能）
 - **自動評価**: 生成したバナーをクリック誘導力・視覚的インパクト・メッセージ伝達力で評価
@@ -28,7 +28,7 @@ LP URLから広告バナーを自動生成するツール。LPの内容を解析
 - **UI**: Streamlit
 - **LP取得**: Playwright
 - **テキスト生成**: Google Gemini 2.5 Pro（最高性能・安定版）
-- **画像生成**: Gemini 2.5 Flash Image (Nano Banana)
+- **画像生成**: Gemini 3 Pro Image Preview (Nano Banana Pro) - 2K解像度対応
 - **画像評価**: Gemini 2.5 Pro Vision
 - **保存**: Google Drive & Sheets（オプション）
 
@@ -138,11 +138,11 @@ lp-banner-generator/
 │   ├── schema.py          # データモデル
 │   ├── utils.py           # ユーティリティ関数
 │   ├── scraper.py         # LP取得
-│   ├── text_ai.py         # テキスト生成・校正
-│   ├── fal_client.py      # fal.ai API
+│   ├── text_ai.py         # テキスト生成・校正（Gemini 2.5 Pro）
+│   ├── image_client.py    # 画像生成（Gemini 3 Pro Image）
 │   ├── banner_specs.py    # バナー仕様管理
 │   ├── renderer.py        # バナー描画
-│   ├── evaluator.py       # バナー評価
+│   ├── evaluator.py       # バナー評価（Gemini 2.5 Pro Vision）
 │   └── storage.py         # Drive/Sheets保存
 ├── templates/
 │   └── README.md          # テンプレート説明
@@ -157,13 +157,15 @@ lp-banner-generator/
 
 ## 生成コスト
 
-fal.ai APIコール数（1回のrun）:
+Gemini APIコール数（1回のrun）:
 
-- 初回生成: 20回（1080×1080背景）
+- テキスト生成: 2-3回（コンセプト生成・評価・校正）
+- 画像生成: 10回（1080×1080背景、2K解像度）
+- 画像評価: 0-10回（オプション設定による）
 - 縦長展開: 選択枚数S × 2回（9:16と4:5の背景拡張）
-- **合計**: 20 + (S × 2)回
 
-例: 7枚を縦長展開する場合 → 20 + (7 × 2) = 34回
+**コスト削減**: OpenAI + fal.ai構成より60-70%削減
+詳細は [Gemini設定ガイド](docs/GEMINI_SETUP.md) を参照
 
 ## 設定のカスタマイズ
 

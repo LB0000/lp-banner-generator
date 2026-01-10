@@ -15,7 +15,7 @@ LP Banner GeneratorでGemini APIを使用する方法です。
 
 ### 現在の構成（2026年1月最新・最高性能）
 - **テキスト生成**: Gemini 2.5 Pro（最も強力な安定版モデル）
-- **画像生成**: Gemini 2.5 Flash Image (Nano Banana)
+- **画像生成**: Gemini 3 Pro Image Preview (Nano Banana Pro) - 2K解像度対応
 - **画像評価**: Gemini 2.5 Pro Vision
 
 **すべてGemini APIで完結！** fal.aiなどの外部サービスは不要です。
@@ -88,7 +88,7 @@ GEMINI_API_KEY=AIza...
 
 ```
 TextAI initialized with model: gemini-2.5-pro
-ImageClient initialized with gemini-2.5-flash-image
+ImageClient initialized with gemini-3-pro-image-preview
 BannerEvaluator initialized with provider: gemini, model: gemini-2.5-pro
 ```
 

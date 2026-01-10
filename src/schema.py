@@ -10,7 +10,8 @@ import json
 
 @dataclass
 class LPData:
-    """Landing page extracted data"""
+    """Landing page extracted data with comprehensive marketing and design information"""
+    # Basic information
     url: str
     title: str
     description: str
@@ -18,6 +19,22 @@ class LPData:
     cta_candidates: List[str]
     keywords: List[str]
     screenshot_path: str
+    
+    # Marketing intelligence (Phase 1 enhancement)
+    industry: Optional[str] = None              # Industry category (Tech/SaaS, E-commerce, Finance, Health, Luxury, Creative)
+    target_persona: Optional[str] = None        # Target audience persona
+    price_tier: Optional[str] = None            # Price tier (high/mid/low/free)
+    social_proof: Dict[str, str] = field(default_factory=dict)  # Social proof elements (users_count, satisfaction_rate, etc.)
+    urgency_elements: List[str] = field(default_factory=list)   # Urgency keywords (limited, deadline, etc.)
+    
+    # Design intelligence (Phase 1 enhancement)
+    brand_colors: List[str] = field(default_factory=list)       # Brand color palette (HEX codes)
+    design_style: Optional[str] = None          # Design style (minimalist, bold, corporate, creative, luxury, casual)
+    
+    # Semantic analysis (Phase 1 enhancement)
+    lp_summary: Optional[str] = None            # LP summary (100 chars max)
+    competitive_advantage: Optional[str] = None # Unique selling proposition / competitive edge
+
 
 
 @dataclass
