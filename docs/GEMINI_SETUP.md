@@ -14,9 +14,11 @@ LP Banner GeneratorでGemini APIを使用する方法です。
 - より自然なコピー生成が期待できる
 
 ### 現在の構成
-- **テキスト生成**: Gemini 2.0 Flash（OpenAIから変更可能）
-- **画像生成**: fal.ai Nano Banana Pro（変更なし）
-- **画像評価**: Gemini Vision（OpenAIから変更可能）
+- **テキスト生成**: Gemini 2.0 Flash
+- **画像生成**: Gemini Nano Banana Pro（ネイティブ画像生成機能）
+- **画像評価**: Gemini Vision
+
+**すべてGemini APIで完結！** fal.aiなどの外部サービスは不要です。
 
 ## 🔑 Gemini APIキーの取得
 
@@ -39,25 +41,19 @@ https://makersuite.google.com/app/apikey
 
 2. **Secretsを編集**
 
-**オプションA: Geminiのみ使用**
+**Gemini APIキーのみ必要:**
 ```toml
-# Gemini API（テキスト生成・評価）
+# Gemini API（テキスト生成・画像生成・評価すべて）
 GEMINI_API_KEY = "AIza..."
-
-# fal.ai（画像生成）
-FAL_KEY = "your_fal_key"
 ```
 
-**オプションB: 両方使用可能（自動切り替え）**
+**オプション: OpenAIをフォールバックとして残す場合**
 ```toml
 # Gemini API（優先）
 GEMINI_API_KEY = "AIza..."
 
-# OpenAI API（フォールバック）
+# OpenAI API（フォールバック - オプション）
 OPENAI_API_KEY = "sk-..."
-
-# fal.ai（画像生成）
-FAL_KEY = "your_fal_key"
 ```
 
 3. **保存して再起動**
@@ -68,11 +64,8 @@ FAL_KEY = "your_fal_key"
 `.env`ファイルを編集:
 
 ```env
-# Gemini API
+# Gemini API（これだけでOK）
 GEMINI_API_KEY=AIza...
-
-# fal.ai
-FAL_KEY=your_fal_key
 
 # OpenAI（オプション・フォールバック用）
 # OPENAI_API_KEY=sk-...
@@ -82,20 +75,20 @@ FAL_KEY=your_fal_key
 
 アプリは以下の優先順位でAPIを選択します:
 
-### テキスト生成・評価
+### すべての機能（テキスト生成・画像生成・評価）
 1. `GEMINI_API_KEY` が設定されている → **Gemini使用**
-2. `OPENAI_API_KEY` のみ設定 → **OpenAI使用**
+2. `OPENAI_API_KEY` のみ設定 → **OpenAI使用**（テキストと評価のみ）
 3. どちらも未設定 → **エラー**
 
-### 画像生成
-- **常に fal.ai を使用**（Nano Banana Pro）
+**画像生成はGemini Nano Banana Proを使用** - 外部サービス不要！
 
 ## 📊 使用状況の確認
 
 アプリ起動時のログで確認できます:
 
 ```
-TextAI initialized with provider: gemini, model: gemini-2.0-flash-exp
+TextAI initialized with model: gemini-2.0-flash
+ImageClient initialized with Gemini Nano Banana
 BannerEvaluator initialized with provider: gemini, model: gemini-2.0-flash-exp
 ```
 
@@ -106,13 +99,13 @@ BannerEvaluator initialized with provider: gemini, model: gemini-2.0-flash-exp
 | 構成 | テキスト | 画像評価 | 画像生成 | 合計 |
 |------|---------|---------|---------|------|
 | **OpenAI + fal.ai** | $0.05 | $0.05 | $0.08-0.15 | $0.18-0.25 |
-| **Gemini + fal.ai** | $0.02 | $0.02 | $0.08-0.15 | $0.12-0.19 |
-| **削減額** | -$0.03 | -$0.03 | - | **-$0.06** |
+| **Gemini完全移行** | $0.02 | $0.02 | $0.03-0.05 | $0.07-0.09 |
+| **削減額** | -$0.03 | -$0.03 | -$0.05-0.10 | **-$0.11-0.16** |
 
 ### 月間100 run の場合
-- OpenAI構成: $18-25/月
-- Gemini構成: $12-19/月
-- **削減: $6-6/月（25-30%削減）**
+- OpenAI + fal.ai構成: $18-25/月
+- Gemini完全移行: $7-9/月
+- **削減: $11-16/月（60-70%削減）** 🎉
 
 ## 🔄 OpenAIに戻す方法
 
@@ -167,16 +160,16 @@ pip install -r requirements.txt
 
 ## ✅ 推奨設定
 
-**最もコスパが良い構成:**
+**最もコスパが良い構成（Gemini完全移行）:**
 
 ```toml
 # Streamlit Secrets
-GEMINI_API_KEY = "AIza..."  # テキスト生成・評価
-FAL_KEY = "your_key"         # 画像生成（Nano Banana Pro）
+GEMINI_API_KEY = "AIza..."  # すべての機能
 ```
 
 この構成で:
-- ✅ コスト25-30%削減
+- ✅ コスト60-70%削減
 - ✅ 日本語精度向上
-- ✅ fal.ai Nano Banana Pro で高品質な画像生成
+- ✅ Gemini Nano Banana Pro で高品質な画像生成
+- ✅ 外部サービス不要（APIキー1つで完結）
 - ✅ 縦長拡張機能も維持

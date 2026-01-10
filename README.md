@@ -1,13 +1,13 @@
 # LP Banner Generator
 
-LP URLから広告バナーを自動生成するツール。LPの内容を解析し、日本語コピーを作成して、デザイン重視の広告バナーを20案生成します。気に入った案だけを縦長2サイズ（9:16、4:5）に展開できます。
+LP URLから広告バナーを自動生成するツール。LPの内容を解析し、日本語コピーを作成して、デザイン重視の広告バナーを10案生成します。気に入った案だけを縦長2サイズ（9:16、4:5）に展開できます。
 
 ## 特徴
 
 - **自動LP解析**: Playwrightでページを取得し、タイトル・見出し・CTA候補を自動抽出
-- **AIコピー生成**: GPT-4oで訴求角度の異なるコンセプトを生成・評価
+- **AIコピー生成**: Gemini 2.0 Flashで訴求角度の異なるコンセプトを生成・評価
 - **誤字対策**: コピー生成後に校正を実施し、文字量超過時は自動短縮
-- **デザイン重視**: fal.ai Nano Banana Proで高品質な背景を生成し、テキストはシステム側で確定描画
+- **デザイン重視**: Gemini Nano Banana Proで高品質な背景を生成し、テキストはシステム側で確定描画
 - **10種テンプレート**: 見出し強調、CTA強調、シンプルなど多様なデザインパターン
 - **縦長展開**: 1:1で作成したバナーを9:16と4:5に自動展開（選択可能）
 - **自動評価**: 生成したバナーをクリック誘導力・視覚的インパクト・メッセージ伝達力で評価
@@ -16,7 +16,7 @@ LP URLから広告バナーを自動生成するツール。LPの内容を解析
 
 ### 初回生成
 - サイズ: 1080×1080
-- 本数: 20枚（コンセプト2個 × テンプレ10種）
+- 本数: 10枚（コンセプト1個 × テンプレ10種）
 
 ### 縦長展開
 - サイズ: 1080×1920（9:16）、1080×1350（4:5）
@@ -27,15 +27,15 @@ LP URLから広告バナーを自動生成するツール。LPの内容を解析
 
 - **UI**: Streamlit
 - **LP取得**: Playwright
-- **テキスト生成**: Google Gemini 2.0 Flash or OpenAI GPT-4o（自動選択）
-- **画像生成**: fal.ai Nano Banana Pro
-- **画像編集**: fal.ai Nano Banana Pro Edit
-- **画像評価**: Google Gemini Vision or OpenAI GPT-4o Vision（自動選択）
+- **テキスト生成**: Google Gemini 2.0 Flash
+- **画像生成**: Gemini Nano Banana Pro（ネイティブ画像生成）
+- **画像評価**: Google Gemini Vision
 - **保存**: Google Drive & Sheets（オプション）
 
-### 💡 Gemini API 推奨
-- **コスト**: OpenAIより25-30%安い
-- **日本語**: より自然なコピー生成
+### 💡 Gemini完全移行
+- **コスト**: OpenAI + fal.aiより60-70%削減
+- **日本語**: 自然なコピー生成
+- **シンプル**: APIキー1つで完結（外部サービス不要）
 - **設定方法**: [Gemini設定ガイド](docs/GEMINI_SETUP.md)
 
 ## クイックスタート
@@ -73,10 +73,9 @@ cp .env.example .env
 
 `.env`ファイルを編集:
 
-**推奨: Gemini使用（コスト削減）**
+**推奨: Gemini完全移行（最もコスパ良）**
 ```env
-# 必須
-FAL_KEY=your_fal_api_key_here
+# 必須（これだけでOK！）
 GEMINI_API_KEY=your_gemini_api_key_here
 
 # オプション（Google Drive/Sheets保存を使う場合）
@@ -84,10 +83,9 @@ GOOGLE_DRIVE_FOLDER_ID=your_drive_folder_id
 GOOGLE_SHEETS_ID=your_sheets_id
 ```
 
-**または: OpenAI使用**
+**または: OpenAI使用（フォールバック）**
 ```env
 # 必須
-FAL_KEY=your_fal_api_key_here
 OPENAI_API_KEY=your_openai_api_key_here
 ```
 
@@ -118,7 +116,7 @@ streamlit run app.py
 1. サイドバーで実行者名を入力
 2. LP URLを入力
 3. 「生成開始」をクリック
-4. 20枚のバナーが生成され、スコア順で表示されます
+4. 10枚のバナーが生成され、スコア順で表示されます
 
 ### 縦長展開
 

@@ -9,7 +9,9 @@
       "Bash(git commit:*)",
       "Bash(git stash:*)",
       "Bash(git stash pop:*)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "Bash(python -m py_compile:*)",
+      "Bash(python3 -m py_compile:*)"
     ]
   }
 }

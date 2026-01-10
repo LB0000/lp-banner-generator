@@ -17,7 +17,7 @@ from src.schema import BannerSpec, RunMetadata
 from src.scraper import scrape_lp
 from src.text_ai import TextAI
 from src.banner_specs import generate_banner_specs, generate_vertical_specs, save_banner_spec
-from src.fal_client import FalClient, create_vertical_expansion_prompt
+from src.image_client import ImageClient, create_vertical_expansion_prompt
 from src.renderer import render_banner
 from src.evaluator import BannerEvaluator
 from src.storage import get_storage_manager
@@ -100,22 +100,61 @@ def main():
 
         st.subheader("高度な設定")
 
+        # プリセット選択
+        preset = st.selectbox(
+            "プリセット",
+            ["カスタム", "高速（評価なし）", "標準（10枚）", "多め（20枚）"],
+            help="よく使う設定を選択できます"
+        )
+
+        # プリセットに応じた初期値
+        if preset == "高速（評価なし）":
+            default_candidates = 2
+            default_final = 1
+            default_evaluation = False
+        elif preset == "標準（10枚）":
+            default_candidates = 3
+            default_final = 1
+            default_evaluation = True
+        elif preset == "多め（20枚）":
+            default_candidates = 6
+            default_final = 2
+            default_evaluation = True
+        else:  # カスタム
+            default_candidates = st.session_state.get('num_candidates', 3)
+            default_final = st.session_state.get('num_final_concepts', 1)
+            default_evaluation = st.session_state.get('enable_evaluation', True)
+
         num_candidates = st.number_input(
             "コンセプト候補数",
             min_value=2,
             max_value=10,
-            value=6
+            value=default_candidates,
+            disabled=(preset != "カスタム")
         )
 
         num_final_concepts = st.number_input(
             "最終コンセプト数",
             min_value=1,
             max_value=5,
-            value=2
+            value=default_final,
+            disabled=(preset != "カスタム")
         )
 
         st.session_state.num_candidates = num_candidates
         st.session_state.num_final_concepts = num_final_concepts
+
+        st.divider()
+
+        st.subheader("評価設定")
+
+        enable_evaluation = st.checkbox(
+            "バナー評価を実行",
+            value=default_evaluation,
+            disabled=(preset != "カスタム"),
+            help="オフにすると生成速度が速くなりますが、スコアは表示されません"
+        )
+        st.session_state.enable_evaluation = enable_evaluation
 
     # Main content tabs
     tab1, tab2 = st.tabs(["新規生成", "縦長展開"])
@@ -172,7 +211,7 @@ def generate_screen():
                 )
 
                 if success:
-                    st.success(f"✅ 20枚のバナーを生成しました！")
+                    st.success(f"✅ 10枚のバナーを生成しました！")
                     st.rerun()
                 else:
                     st.error("バナー生成に失敗しました")
@@ -216,7 +255,7 @@ def generate_screen():
                 st.divider()
 
     if st.session_state.banners:
-        st.header("3. 生成されたバナー (20枚)")
+        st.header("3. 生成されたバナー (10枚)")
 
         # Sort options
         sort_by = st.selectbox(
@@ -251,7 +290,35 @@ def display_banner_card(spec: BannerSpec):
     """Display a banner card with checkbox"""
 
     if spec.output_path and Path(spec.output_path).exists():
+        # クリックで拡大表示
+        if st.button("🔍", key=f"zoom_{spec.concept_id}_{spec.template_id}", help="拡大表示"):
+            st.session_state[f"show_modal_{spec.concept_id}_{spec.template_id}"] = True
+
         st.image(spec.output_path, use_container_width=True)
+
+        # モーダル風の拡大表示
+        if st.session_state.get(f"show_modal_{spec.concept_id}_{spec.template_id}", False):
+            with st.expander(f"🔍 C{spec.concept_id:02d}_{spec.template_id} - 拡大表示", expanded=True):
+                st.image(spec.output_path, use_container_width=False)
+
+                # 詳細情報
+                st.markdown(f"**コンセプトID**: {spec.concept_id}")
+                st.markdown(f"**テンプレート**: {spec.template_id}")
+                st.markdown(f"**見出し**: {spec.headline}")
+                st.markdown(f"**補足**: {spec.subcopy}")
+                st.markdown(f"**CTA**: {spec.cta}")
+
+                if spec.scores:
+                    st.markdown(f"**総合スコア**: {spec.total_score}/30")
+                    st.markdown(
+                        f"- クリック誘導力: {spec.scores['click_score']}/10\n"
+                        f"- 視覚的インパクト: {spec.scores['visual_score']}/10\n"
+                        f"- メッセージ伝達力: {spec.scores['message_score']}/10"
+                    )
+
+                if st.button("閉じる", key=f"close_modal_{spec.concept_id}_{spec.template_id}"):
+                    st.session_state[f"show_modal_{spec.concept_id}_{spec.template_id}"] = False
+                    st.rerun()
 
         # Checkbox for selection
         is_selected = spec in st.session_state.selected_banners
@@ -414,41 +481,45 @@ def generate_banners_workflow(
         specs = generate_banner_specs(run_id, concepts)
 
         # Step 4: Generate backgrounds
-        status_text.text("背景画像を生成中（20枚）...")
+        status_text.text("背景画像を生成中（10枚）...")
         progress_bar.progress(40)
 
-        fal_client = FalClient()
+        image_client = ImageClient()
 
         for i, spec in enumerate(specs):
-            status_text.text(f"背景を生成中 {i+1}/20...")
+            status_text.text(f"背景を生成中 {i+1}/10...")
             progress_bar.progress(40 + int((i / len(specs)) * 30))
 
-            bg_url = fal_client.generate_background(spec.bg_prompt)
-            spec.bg_image_url = bg_url
+            bg_path = image_client.generate_background(spec.bg_prompt)
+            spec.bg_image_url = bg_path
 
         # Step 5: Render banners
         status_text.text("バナーを描画中...")
         progress_bar.progress(70)
 
         for i, spec in enumerate(specs):
-            status_text.text(f"バナーを描画中 {i+1}/20...")
+            status_text.text(f"バナーを描画中 {i+1}/10...")
             progress_bar.progress(70 + int((i / len(specs)) * 15))
 
             render_banner(spec)
 
-        # Step 6: Evaluate banners
-        status_text.text("バナーを評価中...")
-        progress_bar.progress(85)
+        # Step 6: Evaluate banners (optional)
+        if st.session_state.get('enable_evaluation', True):
+            status_text.text("バナーを評価中...")
+            progress_bar.progress(85)
 
-        evaluator = BannerEvaluator()
+            evaluator = BannerEvaluator()
 
-        for i, spec in enumerate(specs):
-            status_text.text(f"評価中 {i+1}/20...")
-            progress_bar.progress(85 + int((i / len(specs)) * 10))
+            for i, spec in enumerate(specs):
+                status_text.text(f"評価中 {i+1}/10...")
+                progress_bar.progress(85 + int((i / len(specs)) * 10))
 
-            if spec.output_path:
-                scores = evaluator.evaluate(spec, Path(spec.output_path))
-                spec.scores = scores
+                if spec.output_path:
+                    scores = evaluator.evaluate(spec, Path(spec.output_path))
+                    spec.scores = scores
+        else:
+            status_text.text("評価をスキップ...")
+            progress_bar.progress(95)
 
         # Step 7: Save specs
         status_text.text("仕様を保存中...")
@@ -495,7 +566,7 @@ def generate_vertical_workflow(
         progress_bar = st.progress(0)
         status_text = st.empty()
 
-        fal_client = FalClient()
+        image_client = ImageClient()
         vertical_specs = []
 
         total_count = len(selected_specs) * len(size_keys)
@@ -516,13 +587,13 @@ def generate_vertical_workflow(
                     v_spec.size_key
                 )
 
-                bg_url = fal_client.edit_background_vertical(
+                bg_path = image_client.edit_background_vertical(
                     spec.bg_image_url,
                     expansion_prompt,
                     v_spec.size_key
                 )
 
-                v_spec.bg_image_url = bg_url
+                v_spec.bg_image_url = bg_path
 
                 # Render
                 render_banner(v_spec)

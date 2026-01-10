@@ -3,6 +3,7 @@ Banner renderer - converts HTML/CSS templates to PNG images
 """
 
 import logging
+import base64
 from pathlib import Path
 from typing import Optional
 from playwright.sync_api import sync_playwright
@@ -28,6 +29,29 @@ class BannerRenderer:
             templates_dir = Path(__file__).parent.parent / "templates"
 
         self.templates_dir = templates_dir
+
+    def _convert_to_data_url(self, image_path: str) -> str:
+        """Convert local file path or URL to data URL for HTML embedding"""
+        # If it's already a URL, return as-is
+        if image_path.startswith('http://') or image_path.startswith('https://'):
+            return image_path
+
+        # If it's a data URL, return as-is
+        if image_path.startswith('data:'):
+            return image_path
+
+        # Convert local file path to data URL
+        try:
+            path = Path(image_path)
+            if path.exists():
+                with open(path, 'rb') as f:
+                    image_data = base64.b64encode(f.read()).decode('utf-8')
+                    return f"data:image/png;base64,{image_data}"
+        except Exception as e:
+            logger.warning(f"Failed to convert {image_path} to data URL: {e}")
+
+        # Fallback: return original path
+        return image_path
 
     def render(self, spec: BannerSpec) -> Path:
         """
@@ -71,6 +95,9 @@ class BannerRenderer:
     ) -> str:
         """Create complete HTML with background and text overlay"""
 
+        # Convert background image to data URL if it's a local file
+        bg_url = self._convert_to_data_url(spec.bg_image_url)
+
         # Basic HTML structure with background and text overlays
         html = f"""<!DOCTYPE html>
 <html>
@@ -97,7 +124,7 @@ class BannerRenderer:
             left: 0;
             width: 100%;
             height: 100%;
-            background-image: url('{spec.bg_image_url}');
+            background-image: url('{bg_url}');
             background-size: cover;
             background-position: center;
         }}
